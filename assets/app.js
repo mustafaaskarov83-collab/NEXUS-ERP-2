@@ -48,6 +48,7 @@
 
   async function renderUsersPage(user, context) {
     const tenant = context.tenants[0];
+    const companiesList = tenant.companies || [];
     const rootContent = document.querySelector(".content");
     if (!rootContent) return;
     rootContent.innerHTML = `
@@ -83,17 +84,52 @@
       }
       target.innerHTML = `
         <div class="table-wrap"><table class="users-table">
-          <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th></tr></thead>
+          <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Доступ</th></tr></thead>
           <tbody>${users.map(item => {
             const name = item.display_name || item.email || "Без имени";
             const companies = (item.companies || []).map(c => c.company_name).join(", ") || "Не назначены";
             const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
             const status = item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
-            return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td></tr>`;
+            const companyOptions = companiesList.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
+            const isSelf = item.user_id === user.id;
+            const controls = item.membership_status !== "active" || isSelf
+              ? '<small>Назначение недоступно</small>'
+              : `<div class="access-controls"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="logout assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div>`;
+            return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
           }).join("")}</tbody>
         </table></div>`;
     }
     document.getElementById("refresh-users").addEventListener("click", loadUsers);
+    document.getElementById("users-result").addEventListener("click", async event => {
+      const button = event.target.closest(".assign-access");
+      if (!button) return;
+      const userId = button.dataset.userId;
+      const companySelect = document.querySelector(`[data-company-for="${CSS.escape(userId)}"]`);
+      const roleSelect = document.querySelector(`[data-role-for="${CSS.escape(userId)}"]`);
+      const companyId = companySelect?.value;
+      const roleCode = roleSelect?.value;
+      if (!companyId || !roleCode) return;
+      button.disabled = true;
+      button.textContent = "Сохранение…";
+      const membership = await client.functions.invoke("add-company-member", {
+        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId }
+      });
+      if (membership.error || !membership.data?.success) {
+        button.disabled = false; button.textContent = "Назначить";
+        alert(membership.data?.error || "Не удалось назначить компанию.");
+        return;
+      }
+      const assignment = await client.functions.invoke("assign-company-role", {
+        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId, role_code: roleCode }
+      });
+      if (assignment.error || !assignment.data?.success) {
+        button.disabled = false; button.textContent = "Назначить";
+        alert(assignment.data?.error || "Компания назначена, но роль сохранить не удалось. Повторите назначение роли.");
+        await loadUsers();
+        return;
+      }
+      await loadUsers();
+    });
     document.getElementById("invite-form").addEventListener("submit", async event => {
       event.preventDefault();
       const form = event.currentTarget;
