@@ -150,6 +150,84 @@
     await loadUsers();
   }
 
+
+  async function renderOrgStructurePage(user, context) {
+    const tenant = context.tenants[0];
+    const companies = tenant.companies || [];
+    const content = document.querySelector(".content");
+    if (!content) return;
+    content.innerHTML = `
+      <div class="eyebrow">${escapeHtml(tenant.name)}</div>
+      <div class="users-heading"><div><h1 class="page-title">Организационная структура</h1><p class="page-desc">Подразделения группы и иерархия управления.</p></div><button class="primary invite-toggle" id="org-new">Добавить подразделение</button></div>
+      <section class="invite-panel" id="org-editor" hidden>
+        <h2 id="org-editor-title">Новое подразделение</h2>
+        <form id="org-form" class="org-form">
+          <input type="hidden" name="unit_id">
+          <div class="field"><label for="org-name">Название</label><input id="org-name" name="name" maxlength="160" required placeholder="Например, Отдел кадров"></div>
+          <div class="field"><label for="org-code">Код (латиница, цифры, _ или -)</label><input id="org-code" name="code" maxlength="80" pattern="[a-z0-9][a-z0-9_-]*" required placeholder="hr_department"></div>
+          <div class="field"><label for="org-type">Тип подразделения</label><select id="org-type" name="unit_type_id" required></select></div>
+          <div class="field"><label for="org-company">Компания</label><select id="org-company" name="company_id"><option value="">Общее подразделение группы</option>${companies.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></div>
+          <div class="field"><label for="org-parent">Родительское подразделение</label><select id="org-parent" name="parent_unit_id"><option value="">Без родителя — верхний уровень</option></select></div>
+          <div class="org-actions"><button class="primary" type="submit" id="org-save">Сохранить</button><button class="logout" type="button" id="org-cancel">Отмена</button><span class="message" id="org-message"></span></div>
+        </form>
+      </section>
+      <section class="users-panel"><div class="users-toolbar"><h2>Подразделения</h2><button class="logout" id="org-refresh">Обновить</button></div><div id="org-result" class="users-result"><p class="page-desc">Загрузка…</p></div></section>`;
+    const editor=document.getElementById("org-editor");
+    const form=document.getElementById("org-form");
+    let units=[], types=[];
+    const showMessage=(message)=>{document.getElementById("org-message").textContent=message||"";};
+    const resetEditor=()=>{form.reset();form.elements.unit_id.value="";document.getElementById("org-editor-title").textContent="Новое подразделение";showMessage("");};
+    const openEditor=(unit=null)=>{
+      resetEditor();
+      document.getElementById("org-type").innerHTML=types.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join("");
+      document.getElementById("org-parent").innerHTML='<option value="">Без родителя — верхний уровень</option>'+units.filter(u=>u.status==="active"&&u.id!==unit?.id).map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join("");
+      if(unit){
+        document.getElementById("org-editor-title").textContent="Изменить подразделение";
+        form.elements.unit_id.value=unit.id;form.elements.name.value=unit.name;form.elements.code.value=unit.code;
+        form.elements.unit_type_id.value=unit.unit_type_id;form.elements.company_id.value=unit.company_id||"";
+        form.elements.parent_unit_id.value=unit.parent_unit_id||"";
+      }
+      editor.hidden=false;editor.scrollIntoView({behavior:"smooth",block:"start"});
+    };
+    const callOrg=async(action,payload={})=>{
+      const {data,error}=await client.functions.invoke("manage-org-structure",{body:{action,tenant_id:tenant.id,...payload}});
+      if(error||!data?.success)throw new Error(data?.error||"Операция не выполнена");
+      return data;
+    };
+    const depthOf=(unit)=>{
+      let depth=0,parent=unit.parent_unit_id,seen=new Set([unit.id]);
+      while(parent&&depth<20&&!seen.has(parent)){seen.add(parent);const p=units.find(x=>x.id===parent);if(!p)break;depth++;parent=p.parent_unit_id;}
+      return depth;
+    };
+    async function loadOrg(){
+      const target=document.getElementById("org-result");target.innerHTML='<p class="page-desc">Загрузка…</p>';
+      try{
+        const data=await callOrg("list");units=data.units||[];types=data.types||[];
+        document.getElementById("org-type").innerHTML=types.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join("");
+        const sorted=[...units].sort((a,b)=>depthOf(a)-depthOf(b)||a.name.localeCompare(b.name,"ru"));
+        if(!sorted.length){target.innerHTML='<p class="page-desc">Подразделений пока нет. Создайте первое подразделение группы.</p>';return;}
+        target.innerHTML=`<div class="table-wrap"><table class="users-table"><thead><tr><th>Подразделение</th><th>Тип</th><th>Компания</th><th>Код</th><th>Действия</th></tr></thead><tbody>${sorted.map(u=>`<tr><td><strong>${"　".repeat(Math.min(depthOf(u),8))}${depthOf(u)?"↳ ":""}${escapeHtml(u.name)}</strong></td><td>${escapeHtml(u.unit_type_name)}</td><td>${escapeHtml(u.company_name||"Вся группа")}</td><td>${escapeHtml(u.code)}</td><td><button class="logout org-edit" data-id="${escapeHtml(u.id)}">Изменить</button> <button class="logout org-archive" data-id="${escapeHtml(u.id)}">Архивировать</button></td></tr>`).join("")}</tbody></table></div>`;
+      }catch(error){target.innerHTML=`<p class="page-desc">${escapeHtml(error.message)}</p>`;}
+    }
+    document.getElementById("org-new").addEventListener("click",()=>openEditor());
+    document.getElementById("org-cancel").addEventListener("click",()=>{editor.hidden=true;});
+    document.getElementById("org-refresh").addEventListener("click",loadOrg);
+    document.getElementById("org-result").addEventListener("click",async event=>{
+      const edit=event.target.closest(".org-edit"),archive=event.target.closest(".org-archive");
+      if(edit){const unit=units.find(x=>x.id===edit.dataset.id);if(unit)openEditor(unit);}
+      if(archive){const unit=units.find(x=>x.id===archive.dataset.id);if(!unit||!confirm(`Архивировать подразделение «${unit.name}»? Удаления данных не будет.`))return;
+        archive.disabled=true;try{await callOrg("archive",{unit_id:unit.id});await loadOrg();}catch(error){alert(error.message);archive.disabled=false;}}
+    });
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();const button=document.getElementById("org-save");button.disabled=true;button.textContent="Сохранение…";showMessage("");
+      const data=new FormData(form);const payload={unit_id:data.get("unit_id")||null,name:data.get("name"),code:data.get("code"),unit_type_id:data.get("unit_type_id"),company_id:data.get("company_id")||null,parent_unit_id:data.get("parent_unit_id")||null};
+      try{await callOrg(payload.unit_id?"update":"create",payload);editor.hidden=true;resetEditor();await loadOrg();}
+      catch(error){showMessage(error.message);}
+      button.disabled=false;button.textContent="Сохранить";
+    });
+    await loadOrg();
+  }
+
   function renderDashboard(user, context) {
     const email = escapeHtml(user?.email || "Пользователь");
     const initials = email.slice(0,1).toUpperCase();
@@ -165,7 +243,7 @@
           <div class="nav-label">УПРАВЛЕНИЕ</div>
           <div class="nav-item"><span class="nav-icon">▦</span>Компании</div>
           <div class="nav-item" id="users-nav" role="button" tabindex="0"><span class="nav-icon">♙</span>Пользователи</div>
-          <div class="nav-item"><span class="nav-icon">♧</span>Оргструктура</div>
+          <div class="nav-item" id="org-nav" role="button" tabindex="0"><span class="nav-icon">♧</span>Оргструктура</div>
           <div class="nav-item"><span class="nav-icon">⚙</span>Роли и права</div>
           <div class="sidebar-bottom"><div class="nav-item"><span class="nav-icon">◷</span>Журнал действий</div></div>
         </aside>
@@ -189,6 +267,10 @@
         </main>
       </div>`;
     document.getElementById("logout").addEventListener("click", () => client.auth.signOut());
+    const orgNav = document.getElementById("org-nav");
+    const openOrg = () => renderOrgStructurePage(user, context);
+    orgNav.addEventListener("click", openOrg);
+    orgNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openOrg(); } });
     const usersNav = document.getElementById("users-nav");
     const openUsers = () => renderUsersPage(user, context);
     usersNav.addEventListener("click", openUsers);
