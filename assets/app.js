@@ -46,6 +46,74 @@
     document.getElementById("signout").addEventListener("click", () => client.auth.signOut());
   }
 
+  async function renderUsersPage(user, context) {
+    const tenant = context.tenants[0];
+    const rootContent = document.querySelector(".content");
+    if (!rootContent) return;
+    rootContent.innerHTML = `
+      <div class="eyebrow">${escapeHtml(tenant.name)}</div>
+      <div class="users-heading"><div><h1 class="page-title">Пользователи</h1><p class="page-desc">Учётные записи и членство в группе предприятий.</p></div><button class="primary invite-toggle" id="show-invite">Пригласить пользователя</button></div>
+      <section class="invite-panel" id="invite-panel" hidden>
+        <h2>Приглашение в группу</h2>
+        <p class="page-desc">На указанный адрес будет отправлено приглашение для создания учётной записи.</p>
+        <form id="invite-form" class="invite-form">
+          <div class="field"><label for="invite-email">Рабочая электронная почта</label><input id="invite-email" name="email" type="email" placeholder="name@company.com" required></div>
+          <button class="primary" type="submit">Отправить приглашение</button>
+          <div class="message" id="invite-message"></div>
+        </form>
+      </section>
+      <section class="users-panel">
+        <div class="users-toolbar"><h2>Участники группы</h2><button class="logout" id="refresh-users">Обновить</button></div>
+        <div id="users-result" class="users-result"><p class="page-desc">Загрузка списка…</p></div>
+      </section>`;
+    const invitePanel = document.getElementById("invite-panel");
+    document.getElementById("show-invite").addEventListener("click", () => { invitePanel.hidden = !invitePanel.hidden; });
+    async function loadUsers() {
+      const target = document.getElementById("users-result");
+      target.innerHTML = '<p class="page-desc">Загрузка списка…</p>';
+      const { data, error } = await client.functions.invoke("list-group-users", { body: { tenant_id: tenant.id } });
+      if (error || !data?.success) {
+        target.innerHTML = '<p class="page-desc">Не удалось загрузить список. Проверьте права доступа.</p>';
+        return;
+      }
+      const users = data.users || [];
+      if (!users.length) {
+        target.innerHTML = '<p class="page-desc">В группе пока нет пользователей.</p>';
+        return;
+      }
+      target.innerHTML = `
+        <div class="table-wrap"><table class="users-table">
+          <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th></tr></thead>
+          <tbody>${users.map(item => {
+            const name = item.display_name || item.email || "Без имени";
+            const companies = (item.companies || []).map(c => c.company_name).join(", ") || "Не назначены";
+            const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
+            const status = item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
+            return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td></tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
+    }
+    document.getElementById("refresh-users").addEventListener("click", loadUsers);
+    document.getElementById("invite-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector("button");
+      const msg = document.getElementById("invite-message");
+      const email = new FormData(form).get("email");
+      button.disabled = true; button.textContent = "Отправка…"; msg.textContent = "";
+      const { data, error } = await client.functions.invoke("invite-group-user", { body: { email, tenant_id: tenant.id } });
+      if (error || !data?.success) {
+        msg.textContent = data?.error || "Не удалось отправить приглашение. Проверьте права и настройки почты.";
+      } else {
+        msg.textContent = "Приглашение отправлено. Пользователь добавлен со статусом ожидания.";
+        form.reset();
+        await loadUsers();
+      }
+      button.disabled = false; button.textContent = "Отправить приглашение";
+    });
+    await loadUsers();
+  }
+
   function renderDashboard(user, context) {
     const email = escapeHtml(user?.email || "Пользователь");
     const initials = email.slice(0,1).toUpperCase();
@@ -60,7 +128,7 @@
           <div class="nav-item active"><span class="nav-icon">⌂</span>Главная</div>
           <div class="nav-label">УПРАВЛЕНИЕ</div>
           <div class="nav-item"><span class="nav-icon">▦</span>Компании</div>
-          <div class="nav-item"><span class="nav-icon">♙</span>Пользователи</div>
+          <div class="nav-item" id="users-nav" role="button" tabindex="0"><span class="nav-icon">♙</span>Пользователи</div>
           <div class="nav-item"><span class="nav-icon">♧</span>Оргструктура</div>
           <div class="nav-item"><span class="nav-icon">⚙</span>Роли и права</div>
           <div class="sidebar-bottom"><div class="nav-item"><span class="nav-icon">◷</span>Журнал действий</div></div>
@@ -85,6 +153,10 @@
         </main>
       </div>`;
     document.getElementById("logout").addEventListener("click", () => client.auth.signOut());
+    const usersNav = document.getElementById("users-nav");
+    const openUsers = () => renderUsersPage(user, context);
+    usersNav.addEventListener("click", openUsers);
+    usersNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openUsers(); } });
   }
 
   async function renderSession(session) {
