@@ -228,6 +228,62 @@
     await loadOrg();
   }
 
+  async function renderHrEmployeesPage(user, context) {
+    const tenant = context.tenants[0];
+    const content = document.querySelector(".content");
+    if (!content) return;
+    content.innerHTML = `
+      <div class="eyebrow">${escapeHtml(tenant.name)}</div>
+      <div class="users-heading">
+        <div><h1 class="page-title">Кадровый учёт</h1><p class="page-desc">Карточки сотрудников группы и их трудовые отношения.</p></div>
+        <button class="logout" id="hr-refresh">Обновить</button>
+      </div>
+      <section class="users-panel">
+        <div class="users-toolbar"><h2>Сотрудники</h2><span class="page-desc" id="hr-count"></span></div>
+        <div id="hr-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
+      </section>
+      <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Прямой доступ браузера к таблицам HR закрыт.</div>`;
+    async function loadEmployees() {
+      const target = document.getElementById("hr-result");
+      const refresh = document.getElementById("hr-refresh");
+      refresh.disabled = true;
+      target.innerHTML = '<p class="page-desc">Загрузка сотрудников…</p>';
+      const { data, error } = await client.functions.invoke("hr-employees", {
+        body: { tenant_id: tenant.id }
+      });
+      refresh.disabled = false;
+      if (error || !data?.success) {
+        target.innerHTML = '<p class="page-desc">Не удалось загрузить список сотрудников. Проверьте права доступа.</p>';
+        return;
+      }
+      const employees = data.employees || [];
+      document.getElementById("hr-count").textContent = `Всего: ${employees.length}`;
+      if (!employees.length) {
+        target.innerHTML = '<p class="page-desc">Сотрудников пока нет. Карточки появятся здесь после добавления первых сотрудников.</p>';
+        return;
+      }
+      target.innerHTML = `
+        <div class="table-wrap"><table class="users-table">
+          <thead><tr><th>Сотрудник</th><th>Табельный номер</th><th>Компания / подразделение</th><th>Должность</th><th>Статус</th></tr></thead>
+          <tbody>${employees.map(item => {
+            const fullName = [item.family_name, item.given_name, item.middle_name].filter(Boolean).join(" ") || item.display_name || "Без имени";
+            const employments = item.employments || [];
+            const companies = [...new Set(employments.map(e => e.company_name).filter(Boolean))].join(", ") || "Не назначена";
+            const status = item.status === "active" ? "Активен" : item.status === "archived" ? "В архиве" : "Неактивен";
+            return `<tr>
+              <td><strong>${escapeHtml(fullName)}</strong></td>
+              <td>${escapeHtml(item.employee_number || "—")}</td>
+              <td>${escapeHtml(companies)}</td>
+              <td>${escapeHtml(employments.map(e => e.position_name || "").filter(Boolean).join(", ") || "—")}</td>
+              <td><span class="state-pill ${item.status === "active" ? "active" : "pending"}">${status}</span></td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
+    }
+    document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
+    await loadEmployees();
+  }
+
   function renderDashboard(user, context) {
     const email = escapeHtml(user?.email || "Пользователь");
     const initials = email.slice(0,1).toUpperCase();
@@ -244,6 +300,7 @@
           <div class="nav-item"><span class="nav-icon">▦</span>Компании</div>
           <div class="nav-item" id="users-nav" role="button" tabindex="0"><span class="nav-icon">♙</span>Пользователи</div>
           <div class="nav-item" id="org-nav" role="button" tabindex="0"><span class="nav-icon">♧</span>Оргструктура</div>
+          <div class="nav-item" id="hr-nav" role="button" tabindex="0"><span class="nav-icon">▤</span>Кадры</div>
           <div class="nav-item"><span class="nav-icon">⚙</span>Роли и права</div>
           <div class="sidebar-bottom"><div class="nav-item"><span class="nav-icon">◷</span>Журнал действий</div></div>
         </aside>
@@ -258,7 +315,7 @@
               <article class="module"><div class="module-symbol">♙</div><h3>Пользователи</h3><p>Учётные записи и доступ к системе.</p></article>
               <article class="module"><div class="module-symbol">♧</div><h3>Организационная структура</h3><p>Подразделения и иерархия управления.</p></article>
               <article class="module"><div class="module-symbol">⚿</div><h3>Роли и права</h3><p>Назначение полномочий пользователям.</p></article>
-              <article class="module"><div class="module-symbol">▤</div><h3>Кадры</h3><p>Сотрудники и трудовые отношения.</p></article>
+              <article class="module" id="hr-module-card" role="button" tabindex="0"><div class="module-symbol">▤</div><h3>Кадры</h3><p>Сотрудники и трудовые отношения.</p></article>
               <article class="module"><div class="module-symbol">◷</div><h3>Аудит</h3><p>История важных действий в системе.</p></article>
             </div>
             <div class="notice">Данные группы и компаний загружены из CORE через защищённую Edge Function. Прямой доступ браузера к закрытым таблицам не используется.</div>
@@ -275,6 +332,13 @@
     const openUsers = () => renderUsersPage(user, context);
     usersNav.addEventListener("click", openUsers);
     usersNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openUsers(); } });
+    const hrNav = document.getElementById("hr-nav");
+    const openHr = () => renderHrEmployeesPage(user, context);
+    hrNav.addEventListener("click", openHr);
+    hrNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHr(); } });
+    const hrCard = document.getElementById("hr-module-card");
+    hrCard.addEventListener("click", openHr);
+    hrCard.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHr(); } });
   }
 
   async function renderSession(session) {
