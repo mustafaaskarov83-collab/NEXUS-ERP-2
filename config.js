@@ -1,7 +1,6 @@
-// Public project URL is safe to keep in the frontend.
-// Add the project's anon/publishable key from Supabase Dashboard.
-// Never place the service_role key in this file.
+// Supabase publishable key: safe for browser use.
+// Never place a service_role or secret key in frontend code.
 window.NEXUS_CONFIG = {
   supabaseUrl: "https://nvvxlucrilnclxswbpht.supabase.co",
-  supabaseAnonKey: "PASTE_SUPABASE_ANON_KEY_HERE"
+  supabaseAnonKey: "sb_publishable_OAWOLnJiuKRjqUT9Lb7v0A_FqCiCW1N"
 };
