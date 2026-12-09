@@ -48,12 +48,17 @@
 
   async function renderUsersPage(user, context) {
     const tenant = context.tenants[0];
-    const companiesList = tenant.companies || [];
     const rootContent = document.querySelector(".content");
     if (!rootContent) return;
     rootContent.innerHTML = `
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
-      <div class="users-heading"><div><h1 class="page-title">Пользователи</h1><p class="page-desc">Учётные записи и членство в группе предприятий.</p></div><button class="primary invite-toggle" id="show-invite">Пригласить пользователя</button></div>
+      <div class="users-heading">
+        <div><h1 class="page-title" id="users-page-title">Пользователи</h1><p class="page-desc" id="users-page-desc">Учётные записи и доступ к компаниям группы.</p></div>
+        <div class="org-actions">
+          <button class="primary invite-toggle" id="show-invite" hidden>Пригласить пользователя</button>
+          <button class="primary invite-toggle" id="show-add-existing" hidden>Добавить пользователя группы</button>
+        </div>
+      </div>
       <section class="invite-panel" id="invite-panel" hidden>
         <h2>Приглашение в группу</h2>
         <p class="page-desc">На указанный адрес будет отправлено приглашение для создания учётной записи.</p>
@@ -63,54 +68,100 @@
           <div class="message" id="invite-message"></div>
         </form>
       </section>
+      <section class="invite-panel" id="existing-user-panel" hidden>
+        <h2>Добавление существующего пользователя</h2>
+        <p class="page-desc">Введите точный рабочий адрес. Поиск покажет только совпавшую учётную запись группы.</p>
+        <form id="existing-user-form" class="org-form">
+          <div class="field"><label for="existing-user-email">Электронная почта пользователя</label><input id="existing-user-email" name="email" type="email" required placeholder="name@company.com"></div>
+          <div class="field"><label for="existing-company">Компания</label><select id="existing-company" name="company_id" required></select></div>
+          <div class="field"><label for="existing-role">Роль</label><select id="existing-role" name="role_code"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select></div>
+          <button class="primary" type="submit" id="existing-user-search">Найти пользователя</button>
+          <div class="message" id="existing-user-message"></div>
+          <div id="existing-user-result"></div>
+        </form>
+      </section>
       <section class="users-panel">
-        <div class="users-toolbar"><h2>Участники группы</h2><button class="logout" id="refresh-users">Обновить</button></div>
+        <div class="users-toolbar"><h2 id="users-list-title">Пользователи</h2><button class="logout" id="refresh-users">Обновить</button></div>
         <div id="users-result" class="users-result"><p class="page-desc">Загрузка списка…</p></div>
       </section>`;
     const invitePanel = document.getElementById("invite-panel");
+    const existingPanel = document.getElementById("existing-user-panel");
     document.getElementById("show-invite").addEventListener("click", () => { invitePanel.hidden = !invitePanel.hidden; });
-    async function loadUsers() {
+    document.getElementById("show-add-existing").addEventListener("click", () => { existingPanel.hidden = !existingPanel.hidden; });
+    let managementScope = "group";
+    let managedCompanies = [];
+    const companySelect = document.getElementById("existing-company");
+
+    async function loadUsers(searchEmail = null) {
       const target = document.getElementById("users-result");
+      const refresh = document.getElementById("refresh-users");
       target.innerHTML = '<p class="page-desc">Загрузка списка…</p>';
-      const { data, error } = await client.functions.invoke("list-group-users", { body: { tenant_id: tenant.id } });
+      if (refresh) refresh.disabled = true;
+      const { data, error } = await client.functions.invoke("list-group-users", {
+        body: { tenant_id: tenant.id, ...(searchEmail ? { search_email: searchEmail } : {}) }
+      });
+      if (refresh) refresh.disabled = false;
       if (error || !data?.success) {
         target.innerHTML = '<p class="page-desc">Не удалось загрузить список. Проверьте права доступа.</p>';
-        return;
+        return null;
       }
+      managementScope = data.scope === "group" ? "group" : "company";
+      managedCompanies = data.companies || [];
+      document.getElementById("show-invite").hidden = managementScope !== "group";
+      document.getElementById("show-add-existing").hidden = managementScope !== "company";
+      invitePanel.hidden = managementScope !== "group" || invitePanel.hidden;
+      document.getElementById("users-page-title").textContent = managementScope === "group" ? "Пользователи группы" : "Пользователи компании";
+      document.getElementById("users-page-desc").textContent = managementScope === "group"
+        ? "Учётные записи и доступ к компаниям группы."
+        : "Пользователи только тех компаний, которыми вы уполномочены управлять.";
+      document.getElementById("users-list-title").textContent = managementScope === "group" ? "Участники группы" : "Участники компании";
+      companySelect.innerHTML = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
       const users = data.users || [];
       if (!users.length) {
-        target.innerHTML = '<p class="page-desc">В группе пока нет пользователей.</p>';
-        return;
+        target.innerHTML = '<p class="page-desc">Пользователей пока нет.</p>';
+      } else {
+        target.innerHTML = `
+          <div class="table-wrap"><table class="users-table">
+            <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Доступ</th></tr></thead>
+            <tbody>${users.map(item => {
+              const name = item.display_name || item.email || "Без имени";
+              const companies = (item.companies || []).map(c => c.company_name).join(", ") || "Не назначены";
+              const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
+              const status = item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
+              const companyOptions = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
+              const isSelf = item.user_id === user.id;
+              const controls = item.membership_status !== "active" || isSelf || !managedCompanies.length
+                ? '<small>Назначение недоступно</small>'
+                : `<div class="access-controls"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="logout assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div>`;
+              return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
+            }).join("")}</tbody>
+          </table></div>`;
       }
-      target.innerHTML = `
-        <div class="table-wrap"><table class="users-table">
-          <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Доступ</th></tr></thead>
-          <tbody>${users.map(item => {
-            const name = item.display_name || item.email || "Без имени";
-            const companies = (item.companies || []).map(c => c.company_name).join(", ") || "Не назначены";
-            const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
-            const status = item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
-            const companyOptions = companiesList.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
-            const isSelf = item.user_id === user.id;
-            const controls = item.membership_status !== "active" || isSelf
-              ? '<small>Назначение недоступно</small>'
-              : `<div class="access-controls"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="logout assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div>`;
-            return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
-          }).join("")}</tbody>
-        </table></div>`;
+      const candidates = data.candidates || [];
+      const candidateTarget = document.getElementById("existing-user-result");
+      if (searchEmail && candidateTarget) {
+        if (!candidates.length) {
+          candidateTarget.innerHTML = '<p class="page-desc">Активный пользователь с таким адресом не найден среди участников группы или он уже состоит в выбранной компании.</p>';
+        } else {
+          candidateTarget.innerHTML = candidates.map(candidate => `
+            <div class="access-controls">
+              <span><strong>${escapeHtml(candidate.display_name || candidate.email)}</strong><small>${escapeHtml(candidate.email)}</small></span>
+              <button class="primary add-existing-user" data-user-id="${escapeHtml(candidate.user_id)}">Добавить в компанию</button>
+            </div>`).join("");
+        }
+      }
+      return data;
     }
-    document.getElementById("refresh-users").addEventListener("click", loadUsers);
+
+    document.getElementById("refresh-users").addEventListener("click", () => loadUsers());
     document.getElementById("users-result").addEventListener("click", async event => {
       const button = event.target.closest(".assign-access");
       if (!button) return;
       const userId = button.dataset.userId;
-      const companySelect = document.querySelector(`[data-company-for="${CSS.escape(userId)}"]`);
-      const roleSelect = document.querySelector(`[data-role-for="${CSS.escape(userId)}"]`);
-      const companyId = companySelect?.value;
-      const roleCode = roleSelect?.value;
+      const companyId = document.querySelector(`[data-company-for="${CSS.escape(userId)}"]`)?.value;
+      const roleCode = document.querySelector(`[data-role-for="${CSS.escape(userId)}"]`)?.value;
       if (!companyId || !roleCode) return;
-      button.disabled = true;
-      button.textContent = "Сохранение…";
+      button.disabled = true; button.textContent = "Сохранение…";
       const membership = await client.functions.invoke("add-company-member", {
         body: { tenant_id: tenant.id, company_id: companyId, user_id: userId }
       });
@@ -124,12 +175,53 @@
       });
       if (assignment.error || !assignment.data?.success) {
         button.disabled = false; button.textContent = "Назначить";
-        alert(assignment.data?.error || "Компания назначена, но роль сохранить не удалось. Повторите назначение роли.");
+        alert(assignment.data?.error || "Компания назначена, но роль сохранить не удалось.");
         await loadUsers();
         return;
       }
       await loadUsers();
     });
+
+    document.getElementById("existing-user-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const email = String(new FormData(form).get("email") || "").trim();
+      const message = document.getElementById("existing-user-message");
+      const button = document.getElementById("existing-user-search");
+      message.textContent = "";
+      button.disabled = true; button.textContent = "Поиск…";
+      await loadUsers(email);
+      button.disabled = false; button.textContent = "Найти пользователя";
+    });
+    document.getElementById("existing-user-result").addEventListener("click", async event => {
+      const button = event.target.closest(".add-existing-user");
+      if (!button) return;
+      const form = document.getElementById("existing-user-form");
+      const formData = new FormData(form);
+      const companyId = String(formData.get("company_id") || "");
+      const roleCode = String(formData.get("role_code") || "employee");
+      const userId = button.dataset.userId;
+      if (!companyId) return;
+      button.disabled = true; button.textContent = "Добавление…";
+      const membership = await client.functions.invoke("add-company-member", {
+        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId }
+      });
+      if (membership.error || !membership.data?.success) {
+        button.disabled = false; button.textContent = "Добавить в компанию";
+        alert(membership.data?.error || "Не удалось добавить пользователя в компанию.");
+        return;
+      }
+      const assignment = await client.functions.invoke("assign-company-role", {
+        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId, role_code: roleCode }
+      });
+      if (assignment.error || !assignment.data?.success) {
+        alert(assignment.data?.error || "Пользователь добавлен, но роль назначить не удалось.");
+      }
+      document.getElementById("existing-user-result").innerHTML = "";
+      form.reset();
+      await loadUsers();
+    });
+
     document.getElementById("invite-form").addEventListener("submit", async event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -149,7 +241,6 @@
     });
     await loadUsers();
   }
-
 
   async function renderOrgStructurePage(user, context) {
     const tenant = context.tenants[0];
