@@ -556,7 +556,57 @@
         if(type==="select-gender") return `<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${key}"><option value="">Не указано</option><option value="female" ${value==="female"?"selected":""}>Женский</option><option value="male" ${value==="male"?"selected":""}>Мужской</option><option value="other" ${value==="other"?"selected":""}>Другое</option></select></div>`;
         return `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${key}" type="${type}" value="${escapeHtml(value)}" maxlength="1000"></div>`;
       }).join("");
-      const employmentHtml=(employee.employments||[]).map(e=>`<tr><td>${escapeHtml(e.company_name||"—")}</td><td>${escapeHtml(e.organizational_unit_name||"—")}</td><td>${escapeHtml(e.position_name||"—")}</td><td>${escapeHtml(e.start_date||"—")}</td><td>${escapeHtml(e.status||"—")}</td></tr>`).join("")||'<tr><td colspan="5">Трудоустройств пока нет.</td></tr>';
+      const employmentOptions = employee.employment_options || {};
+      const units = employmentOptions.organizational_units || [];
+      const positions = employmentOptions.positions || [];
+      const scopedOptions = (items, companyId, selectedId) => {
+        const filtered = items.filter(item => !item.company_id || item.company_id === companyId);
+        return '<option value="">Не выбрано</option>' + filtered.map(item => `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
+      };
+      const employmentForms = (employee.employments || []).map(e => {
+        const companyOptions = (tenant.companies || []).map(c => `<option value="${escapeHtml(c.id)}" ${e.company_id === c.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("");
+        const unitOptions = scopedOptions(units, e.company_id, e.organizational_unit_id);
+        const positionOptions = scopedOptions(positions, e.company_id, e.position_id);
+        const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
+        const statusOptions = [["planned","Запланировано"],["active","Активно"],["suspended","Приостановлено"],["ended","Завершено"]].map(([v,l]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${l}</option>`).join("");
+        const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
+        return `
+          <section class="invite-panel" style="margin-top:14px">
+            <h4>${escapeHtml(e.company_name || "Трудоустройство")} · ${escapeHtml(employee.employee_number || "")}</h4>
+            <form class="org-form hr-employment-form" data-employment-id="${escapeHtml(e.id)}">
+              <div class="field"><label>Компания</label><select name="company_id" class="hr-employment-company" required>${companyOptions}</select></div>
+              <div class="field"><label>Подразделение</label><select name="organizational_unit_id" class="hr-employment-unit">${unitOptions}</select></div>
+              <div class="field"><label>Должность</label><select name="position_id" class="hr-employment-position">${positionOptions}</select></div>
+              <div class="field"><label>Тип занятости</label><select name="employment_type">${typeOptions}</select></div>
+              <div class="field"><label>Статус</label><select name="status">${statusOptions}</select></div>
+              <div class="field"><label>Дата начала работы</label><input name="start_date" type="date" value="${escapeHtml(e.start_date || "")}" required></div>
+              <div class="field"><label>Дата окончания работы</label><input name="end_date" type="date" value="${escapeHtml(e.end_date || "")}"></div>
+              <h4>Приказ о приёме</h4>
+              <div class="field"><label>Номер приказа</label><input name="hiring_order_number" maxlength="100" value="${escapeHtml(e.hiring_order_number || "")}"></div>
+              <div class="field"><label>Дата приказа</label><input name="hiring_order_date" type="date" value="${escapeHtml(e.hiring_order_date || "")}"></div>
+              <h4>Трудовой договор</h4>
+              <div class="field"><label>Номер договора</label><input name="employment_contract_number" maxlength="100" value="${escapeHtml(e.employment_contract_number || "")}"></div>
+              <div class="field"><label>Дата договора</label><input name="employment_contract_date" type="date" value="${escapeHtml(e.employment_contract_date || "")}"></div>
+              <div class="field"><label>Договор действует до</label><input name="employment_contract_end_date" type="date" value="${escapeHtml(e.employment_contract_end_date || "")}"></div>
+              <h4>Условия работы</h4>
+              <div class="field"><label>График работы</label><input name="work_schedule" maxlength="300" value="${escapeHtml(e.work_schedule || "")}" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
+              <div class="field"><label>Оклад в месяц</label><input name="salary_amount" type="number" min="0" step="0.01" value="${escapeHtml(e.salary_amount ?? "")}"></div>
+              <div class="field"><label>Валюта</label><select name="salary_currency">${currencyOptions}</select></div>
+              <h4>История изменения</h4>
+              <div class="field"><label>Дата, с которой действует изменение</label><input name="effective_date" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+              <div class="field"><label>Причина изменения</label><input name="reason" maxlength="500" required placeholder="Например: перевод на другую должность"></div>
+              <div class="org-actions"><button class="primary" type="submit">Сохранить трудоустройство</button></div>
+              <div class="message hr-employment-message"></div>
+            </form>
+            ${positions.length ? "" : '<p class="page-desc">Справочник должностей пока пуст. Должности добавим на следующем этапе.</p>'}
+          </section>`;
+      }).join("") || '<p class="page-desc">Трудоустройств пока нет.</p>';
+      const employmentFieldLabels = {company_id:"Компания",organizational_unit_id:"Подразделение",position_id:"Должность",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
+      const employmentEventLabels = {hired:"Приём",transferred:"Перевод",position_changed:"Изменение должности",status_changed:"Изменение статуса",terminated:"Увольнение",data_corrected:"Корректировка данных"};
+      const employmentHistoryHtml = (employee.employment_history || []).map(ev => {
+        const changed = Object.keys(ev.new_values || {}).map(k => employmentFieldLabels[k] || k).join(", ");
+        return `<tr><td>${escapeHtml(ev.effective_date || "—")}</td><td>${escapeHtml(employmentEventLabels[ev.event_type] || ev.event_type)}</td><td>${escapeHtml(changed || "Изменения")}</td><td>${escapeHtml(ev.reason || "—")}</td></tr>`;
+      }).join("") || '<tr><td colspan="4">История трудоустройства пока пуста.</td></tr>';
       const historyHtml=(employee.personal_history||[]).map(ev=>{
         const changed=Object.keys(ev.new_values||{}).map(k=>fieldLabel[k]||k).join(", ");
         return `<tr><td>${escapeHtml(new Date(ev.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(changed||"Изменения")}</td><td>${escapeHtml(ev.reason||"—")}</td></tr>`;
@@ -570,7 +620,10 @@
           <div class="org-actions"><button class="primary" type="submit" id="hr-card-save">Сохранить изменения</button></div>
           <div class="message" id="hr-card-message"></div>
         </form>
-        <h3>Трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Компания</th><th>Подразделение</th><th>Должность</th><th>Дата начала</th><th>Статус</th></tr></thead><tbody>${employmentHtml}</tbody></table></div>
+        <h3>Трудоустройства</h3>
+        <p class="page-desc">Здесь хранятся условия работы, приказы и сведения о трудовом договоре. Изменения фиксируются в отдельной истории.</p>
+        ${employmentForms}
+        <h3>История трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Действует с</th><th>Событие</th><th>Изменённые поля</th><th>Причина</th></tr></thead><tbody>${employmentHistoryHtml}</tbody></table></div>
         <h3>История изменений личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
         <p class="page-desc">Изменения сохраняются с предыдущими и новыми значениями в кадровой истории. Полная карточка доступна только сотрудникам с групповыми HR-правами.</p>`;
       document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
@@ -586,6 +639,46 @@
         if(result.error||!result.data?.success){message.textContent=result.data?.error||"Не удалось сохранить изменения.";button.disabled=false;button.textContent="Сохранить изменения";return;}
         await loadEmployees();
         await openEmployeeCard(employeeId);
+      });
+      cardPanel.querySelectorAll(".hr-employment-company").forEach(companySelect => {
+        companySelect.addEventListener("change", () => {
+          const form = companySelect.closest(".hr-employment-form");
+          const companyId = companySelect.value;
+          form.querySelector(".hr-employment-unit").innerHTML = scopedOptions(units, companyId, "");
+          form.querySelector(".hr-employment-position").innerHTML = scopedOptions(positions, companyId, "");
+        });
+      });
+      cardPanel.querySelectorAll(".hr-employment-form").forEach(form => {
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          const button = form.querySelector('button[type="submit"]');
+          const message = form.querySelector(".hr-employment-message");
+          const values = Object.fromEntries(new FormData(form).entries());
+          const effectiveDate = values.effective_date;
+          const reason = values.reason;
+          delete values.effective_date;
+          delete values.reason;
+          for (const key of Object.keys(values)) if (values[key] === "") values[key] = null;
+          values.salary_currency = values.salary_currency || "UAH";
+          button.disabled = true;
+          button.textContent = "Сохранение…";
+          message.textContent = "";
+          const result = await client.functions.invoke("hr-employee-card", {
+            body: {
+              action: "update_employment", tenant_id: tenant.id, employee_id: employeeId,
+              employment_id: form.dataset.employmentId, employment_data: values,
+              effective_date: effectiveDate, reason
+            }
+          });
+          if (result.error || !result.data?.success) {
+            message.textContent = result.data?.error || "Не удалось сохранить трудоустройство.";
+            button.disabled = false;
+            button.textContent = "Сохранить трудоустройство";
+            return;
+          }
+          await loadEmployees();
+          await openEmployeeCard(employeeId);
+        });
       });
     }
     document.getElementById("hr-result").addEventListener("click",event=>{
