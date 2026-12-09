@@ -438,17 +438,42 @@
         <div><h1 class="page-title">Кадровый учёт</h1><p class="page-desc">Карточки сотрудников группы и их трудовые отношения.</p></div>
         <div class="org-actions"><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
       </div>
+      <div class="notice" id="hr-success" hidden></div>
       <section class="invite-panel" id="hr-editor" hidden>
         <h2>Новая карточка сотрудника</h2>
-        <p class="page-desc">Сейчас создаётся основная карточка человека и первая запись о работе в выбранной компании. Дополнительные поля и импорт Excel подключим после сверки с твоим исходным файлом.</p>
+        <p class="page-desc">Заполните известные сведения. Необязательные поля можно добавить позднее. Табельный номер система присвоит автоматически.</p>
         <form id="hr-form" class="org-form">
-          <div class="field"><label for="hr-family-name">Фамилия *</label><input id="hr-family-name" name="family_name" maxlength="160" required></div>
-          <div class="field"><label for="hr-given-name">Имя *</label><input id="hr-given-name" name="given_name" maxlength="160" required></div>
+          <h3>Личные данные</h3>
+          <div class="field"><label for="hr-family-name">Фамилия *</label><input id="hr-family-name" name="family_name" maxlength="160" autocomplete="family-name" required></div>
+          <div class="field"><label for="hr-given-name">Имя *</label><input id="hr-given-name" name="given_name" maxlength="160" autocomplete="given-name" required></div>
           <div class="field"><label for="hr-middle-name">Отчество</label><input id="hr-middle-name" name="middle_name" maxlength="160"></div>
-          <div class="field"><label for="hr-number">Табельный номер</label><input id="hr-number" name="employee_number" maxlength="80"></div>
+          <div class="field"><label for="hr-birth-date">Дата рождения</label><input id="hr-birth-date" name="birth_date" type="date"></div>
+          <div class="field"><label for="hr-tax-id">РНОКПП / ИНН</label><input id="hr-tax-id" name="tax_id" type="text" inputmode="numeric" maxlength="32" autocomplete="off"></div>
+          <div class="field"><label for="hr-gender">Пол</label><select id="hr-gender" name="gender"><option value="">Не указано</option><option value="female">Женский</option><option value="male">Мужской</option><option value="other">Другое</option></select></div>
+
+          <h3>Документ, удостоверяющий личность</h3>
+          <div class="field"><label for="hr-document-type">Тип документа</label><select id="hr-document-type" name="id_document_type"><option value="">Не указано</option><option value="id_card">ID-карта</option><option value="passport_booklet">Паспорт-книжечка</option><option value="international_passport">Заграничный паспорт</option><option value="other">Другой документ</option></select></div>
+          <div class="field"><label for="hr-document-series">Серия</label><input id="hr-document-series" name="id_document_series" maxlength="32"></div>
+          <div class="field"><label for="hr-document-number">Номер документа</label><input id="hr-document-number" name="id_document_number" maxlength="64"></div>
+          <div class="field"><label for="hr-document-issuer">Кем выдан</label><input id="hr-document-issuer" name="id_document_issuer" maxlength="300"></div>
+          <div class="field"><label for="hr-document-date">Дата выдачи</label><input id="hr-document-date" name="id_document_issue_date" type="date"></div>
+
+          <h3>Контактные данные</h3>
+          <div class="field"><label for="hr-phone-primary">Основной телефон</label><input id="hr-phone-primary" name="phone_primary" type="tel" maxlength="64" autocomplete="tel"></div>
+          <div class="field"><label for="hr-phone-additional">Дополнительный телефон</label><input id="hr-phone-additional" name="phone_additional" type="tel" maxlength="64"></div>
+          <div class="field"><label for="hr-email">Электронная почта</label><input id="hr-email" name="email" type="email" maxlength="254" autocomplete="email"></div>
+
+          <h3>Адреса</h3>
+          <div class="field"><label for="hr-registration-address">Адрес регистрации</label><textarea id="hr-registration-address" name="registration_address" rows="2" maxlength="1000"></textarea></div>
+          <div class="field"><label for="hr-actual-address">Фактический адрес</label><textarea id="hr-actual-address" name="actual_address" rows="2" maxlength="1000"></textarea></div>
+          <div class="field"><label for="hr-notes">Кадровые примечания</label><textarea id="hr-notes" name="notes" rows="2" maxlength="2000"></textarea></div>
+
+          <h3>Первое трудоустройство</h3>
+          <p class="page-desc">Если сотрудник работает в нескольких компаниях, дополнительные трудоустройства будут добавляться отдельно.</p>
           <div class="field"><label for="hr-company">Компания *</label><select id="hr-company" name="company_id" required>${(tenant.companies || []).map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></div>
           <div class="field"><label for="hr-start-date">Дата начала работы *</label><input id="hr-start-date" name="start_date" type="date" required></div>
           <div class="field"><label for="hr-employment-type">Тип занятости</label><select id="hr-employment-type" name="employment_type"><option value="primary">Основное место работы</option><option value="secondary">Совместительство</option><option value="temporary">Временная работа</option><option value="contract">Договор</option></select></div>
+          <p class="page-desc">Табельный номер будет сформирован автоматически в формате NEX-000001. Номер не вводится вручную и не переиспользуется.</p>
           <div class="org-actions"><button class="primary" type="submit" id="hr-save">Сохранить сотрудника</button><button class="logout" type="button" id="hr-cancel">Отмена</button></div>
           <div class="message" id="hr-form-message"></div>
         </form>
@@ -457,7 +482,7 @@
         <div class="users-toolbar"><h2>Сотрудники</h2><span class="page-desc" id="hr-count"></span></div>
         <div id="hr-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
       </section>
-      <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Прямой доступ браузера к таблицам HR закрыт.</div>`;
+      <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Персональные и паспортные сведения не выводятся в общий список сотрудников.</div>`;
     async function loadEmployees() {
       const target = document.getElementById("hr-result");
       const refresh = document.getElementById("hr-refresh");
@@ -501,6 +526,7 @@
     document.getElementById("hr-add").addEventListener("click", () => {
       hrForm.reset();
       document.getElementById("hr-form-message").textContent = "";
+      document.getElementById("hr-success").hidden = true;
       editor.hidden = false;
       editor.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -513,8 +539,7 @@
       event.preventDefault();
       const button = document.getElementById("hr-save");
       const message = document.getElementById("hr-form-message");
-      const formData = new FormData(hrForm);
-      const payload = Object.fromEntries(formData.entries());
+      const payload = Object.fromEntries(new FormData(hrForm).entries());
       button.disabled = true;
       button.textContent = "Сохранение…";
       message.textContent = "";
@@ -522,7 +547,7 @@
         body: { tenant_id: tenant.id, ...payload }
       });
       if (error || !data?.success) {
-        message.textContent = data?.error || "Не удалось сохранить карточку. Повторите попытку.";
+        message.textContent = data?.error || "Не удалось сохранить карточку. Проверьте введённые данные.";
         button.disabled = false;
         button.textContent = "Сохранить сотрудника";
         return;
@@ -531,6 +556,9 @@
       hrForm.reset();
       button.disabled = false;
       button.textContent = "Сохранить сотрудника";
+      const success = document.getElementById("hr-success");
+      success.textContent = `Карточка создана. Табельный номер: ${data.employee_number || "присвоен системой"}.`;
+      success.hidden = false;
       await loadEmployees();
     });
     await loadEmployees();
