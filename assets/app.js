@@ -570,6 +570,11 @@
         const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
         const statusOptions = [["planned","Запланировано"],["active","Активно"],["suspended","Приостановлено"],["ended","Завершено"]].map(([v,l]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${l}</option>`).join("");
         const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
+        const compensationFields = !employee.can_view_compensation
+          ? '<p class="page-desc">Сведения об окладе скрыты: у вашей учётной записи нет соответствующего права.</p>'
+          : employee.can_manage_compensation
+            ? `<div class="field"><label>Оклад в месяц</label><input name="salary_amount" type="number" min="0" step="0.01" value="${escapeHtml(e.salary_amount ?? "")}"></div><div class="field"><label>Валюта</label><select name="salary_currency">${currencyOptions}</select></div>`
+            : `<div class="field"><label>Оклад в месяц</label><input type="text" value="${escapeHtml(e.salary_amount ?? "Не указан")}" disabled></div><div class="field"><label>Валюта</label><input type="text" value="${escapeHtml(e.salary_currency || "—")}" disabled></div>`;
         return `
           <section class="invite-panel" style="margin-top:14px">
             <h4>${escapeHtml(e.company_name || "Трудоустройство")} · ${escapeHtml(employee.employee_number || "")}</h4>
@@ -590,8 +595,7 @@
               <div class="field"><label>Договор действует до</label><input name="employment_contract_end_date" type="date" value="${escapeHtml(e.employment_contract_end_date || "")}"></div>
               <h4>Условия работы</h4>
               <div class="field"><label>График работы</label><input name="work_schedule" maxlength="300" value="${escapeHtml(e.work_schedule || "")}" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
-              <div class="field"><label>Оклад в месяц</label><input name="salary_amount" type="number" min="0" step="0.01" value="${escapeHtml(e.salary_amount ?? "")}"></div>
-              <div class="field"><label>Валюта</label><select name="salary_currency">${currencyOptions}</select></div>
+              ${compensationFields}
               <h4>История изменения</h4>
               <div class="field"><label>Дата, с которой действует изменение</label><input name="effective_date" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
               <div class="field"><label>Причина изменения</label><input name="reason" maxlength="500" required placeholder="Например: перевод на другую должность"></div>
