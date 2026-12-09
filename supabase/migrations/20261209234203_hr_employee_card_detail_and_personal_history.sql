@@ -110,7 +110,7 @@ CREATE OR REPLACE FUNCTION public.nexus_hr_update_employee_card(p_tenant_id uuid
  SET search_path TO 'pg_catalog', 'core', 'parties', 'hr', 'public'
 AS $function$
 declare
-  v_party_id uuid; v_old jsonb; v_new jsonb;
+  v_party_id uuid; v_old jsonb; v_new jsonb; v_old_notes text;
   v_changed_old jsonb := '{}'::jsonb; v_changed_new jsonb := '{}'::jsonb;
   v_key text; v_changed_fields jsonb;
   v_allowed text[] := array['family_name','given_name','middle_name','birth_date','tax_id','id_document_type','id_document_series','id_document_number','id_document_issuer','id_document_issue_date','phone_primary','phone_additional','email','registration_address','actual_address','gender'];
@@ -124,14 +124,14 @@ begin
   for v_key in select jsonb_object_keys(p_personal_data) loop
     if not (v_key = any(v_allowed)) then raise exception 'Unsupported personal data field: %',v_key using errcode='22023'; end if;
   end loop;
-  select e.person_party_id,jsonb_build_object(
+  select e.person_party_id,e.notes,jsonb_build_object(
     'family_name',pe.family_name,'given_name',pe.given_name,'middle_name',pe.middle_name,
     'birth_date',pe.birth_date,'tax_id',pe.tax_id,'id_document_type',pe.id_document_type,
     'id_document_series',pe.id_document_series,'id_document_number',pe.id_document_number,
     'id_document_issuer',pe.id_document_issuer,'id_document_issue_date',pe.id_document_issue_date,
     'phone_primary',pe.phone_primary,'phone_additional',pe.phone_additional,'email',pe.email,
     'registration_address',pe.registration_address,'actual_address',pe.actual_address,'gender',pe.gender
-  ) into v_party_id,v_old
+  ) into v_party_id,v_old_notes,v_old
   from hr.employees e join parties.persons pe on pe.tenant_id=e.tenant_id and pe.party_id=e.person_party_id
   where e.tenant_id=p_tenant_id and e.id=p_employee_id for update of e,pe;
   if v_party_id is null then raise exception 'Employee not found' using errcode='P0002'; end if;
@@ -172,6 +172,10 @@ begin
       v_changed_new := v_changed_new || jsonb_build_object(v_key,v_new->v_key);
     end if;
   end loop;
+  if v_old_notes is distinct from p_notes then
+    v_changed_old := v_changed_old || jsonb_build_object('notes',v_old_notes);
+    v_changed_new := v_changed_new || jsonb_build_object('notes',p_notes);
+  end if;
   if v_changed_new <> '{}'::jsonb then
     insert into hr.employee_personal_events(tenant_id,employee_id,previous_values,new_values,reason,recorded_by_user_id)
     values(p_tenant_id,p_employee_id,v_changed_old,v_changed_new,nullif(btrim(p_reason),''),p_actor_user_id);
@@ -181,11 +185,7 @@ begin
   from jsonb_object_keys(v_changed_new) as keys(field);
   return jsonb_build_object('success',true,'changed_fields',v_changed_fields);
 end;
-$function$;
+$function$
 
-revoke all on function hr.actor_has_tenant_permission(uuid,uuid,text) from public, anon, authenticated;
-grant execute on function hr.actor_has_tenant_permission(uuid,uuid,text) to service_role;
-revoke all on function public.nexus_hr_get_employee_card(uuid,uuid,uuid) from public, anon, authenticated;
-grant execute on function public.nexus_hr_get_employee_card(uuid,uuid,uuid) to service_role;
 revoke all on function public.nexus_hr_update_employee_card(uuid,uuid,uuid,jsonb,text,text) from public, anon, authenticated;
 grant execute on function public.nexus_hr_update_employee_card(uuid,uuid,uuid,jsonb,text,text) to service_role;
