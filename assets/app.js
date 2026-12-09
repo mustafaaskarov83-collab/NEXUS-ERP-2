@@ -439,6 +439,7 @@
         <div class="org-actions"><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
       </div>
       <div class="notice" id="hr-success" hidden></div>
+      <section class="invite-panel" id="hr-card-panel" hidden></section>
       <section class="invite-panel" id="hr-editor" hidden>
         <h2>Новая карточка сотрудника</h2>
         <p class="page-desc">Заполните известные сведения. Необязательные поля можно добавить позднее. Табельный номер система присвоит автоматически.</p>
@@ -504,7 +505,7 @@
       }
       target.innerHTML = `
         <div class="table-wrap"><table class="users-table">
-          <thead><tr><th>Сотрудник</th><th>Табельный номер</th><th>Компания / подразделение</th><th>Должность</th><th>Статус</th></tr></thead>
+          <thead><tr><th>Сотрудник</th><th>Табельный номер</th><th>Компания / подразделение</th><th>Должность</th><th>Статус</th><th>Карточка</th></tr></thead>
           <tbody>${employees.map(item => {
             const fullName = [item.family_name, item.given_name, item.middle_name].filter(Boolean).join(" ") || item.display_name || "Без имени";
             const employments = item.employments || [];
@@ -516,10 +517,80 @@
               <td>${escapeHtml(companies)}</td>
               <td>${escapeHtml(employments.map(e => e.position_name || "").filter(Boolean).join(", ") || "—")}</td>
               <td><span class="state-pill ${item.status === "active" ? "active" : "pending"}">${status}</span></td>
+              <td><button type="button" class="logout hr-open-card" data-id="${escapeHtml(item.id)}">Открыть</button></td>
             </tr>`;
           }).join("")}</tbody>
         </table></div>`;
     }
+    const cardPanel = document.getElementById("hr-card-panel");
+    const personalFields = [
+      ["family_name","Фамилия","text"],["given_name","Имя","text"],["middle_name","Отчество","text"],
+      ["birth_date","Дата рождения","date"],["tax_id","РНОКПП / ИНН","text"],
+      ["id_document_type","Тип документа","select-doc"],["id_document_series","Серия","text"],
+      ["id_document_number","Номер документа","text"],["id_document_issuer","Кем выдан","text"],
+      ["id_document_issue_date","Дата выдачи","date"],["phone_primary","Основной телефон","tel"],
+      ["phone_additional","Дополнительный телефон","tel"],["email","Электронная почта","email"],
+      ["registration_address","Адрес регистрации","textarea"],["actual_address","Фактический адрес","textarea"],
+      ["gender","Пол","select-gender"]
+    ];
+    const fieldLabel = Object.fromEntries(personalFields.map(([key,label])=>[key,label]));
+    async function openEmployeeCard(employeeId) {
+      cardPanel.hidden = false;
+      cardPanel.innerHTML = '<p class="page-desc">Загрузка карточки сотрудника…</p>';
+      cardPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      const {data,error}=await client.functions.invoke("hr-employee-card",{
+        body:{action:"get",tenant_id:tenant.id,employee_id:employeeId}
+      });
+      if(error || !data?.success) {
+        cardPanel.innerHTML=`<h2>Карточка сотрудника</h2><p class="message">${escapeHtml(data?.error || "Нет доступа к карточке или не удалось загрузить данные.")}</p><button type="button" class="logout" id="hr-card-close">Закрыть</button>`;
+        document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
+        return;
+      }
+      const employee=data.employee, person=employee.person||{};
+      const inputHtml=personalFields.map(([key,label,type])=>{
+        const value=person[key]??"";
+        const id="hr-card-"+key;
+        if(type==="textarea") return `<div class="field"><label for="${id}">${label}</label><textarea id="${id}" name="${key}" rows="2">${escapeHtml(value)}</textarea></div>`;
+        if(type==="select-doc") return `<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${key}"><option value="">Не указано</option><option value="id_card" ${value==="id_card"?"selected":""}>ID-карта</option><option value="passport_booklet" ${value==="passport_booklet"?"selected":""}>Паспорт-книжечка</option><option value="international_passport" ${value==="international_passport"?"selected":""}>Заграничный паспорт</option><option value="other" ${value==="other"?"selected":""}>Другой документ</option></select></div>`;
+        if(type==="select-gender") return `<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${key}"><option value="">Не указано</option><option value="female" ${value==="female"?"selected":""}>Женский</option><option value="male" ${value==="male"?"selected":""}>Мужской</option><option value="other" ${value==="other"?"selected":""}>Другое</option></select></div>`;
+        return `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${key}" type="${type}" value="${escapeHtml(value)}" maxlength="1000"></div>`;
+      }).join("");
+      const employmentHtml=(employee.employments||[]).map(e=>`<tr><td>${escapeHtml(e.company_name||"—")}</td><td>${escapeHtml(e.organizational_unit_name||"—")}</td><td>${escapeHtml(e.position_name||"—")}</td><td>${escapeHtml(e.start_date||"—")}</td><td>${escapeHtml(e.status||"—")}</td></tr>`).join("")||'<tr><td colspan="5">Трудоустройств пока нет.</td></tr>';
+      const historyHtml=(employee.personal_history||[]).map(ev=>{
+        const changed=Object.keys(ev.new_values||{}).map(k=>fieldLabel[k]||k).join(", ");
+        return `<tr><td>${escapeHtml(new Date(ev.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(changed||"Изменения")}</td><td>${escapeHtml(ev.reason||"—")}</td></tr>`;
+      }).join("")||'<tr><td colspan="3">Изменений пока нет.</td></tr>';
+      cardPanel.innerHTML=`
+        <div class="users-heading"><div><h2>Карточка сотрудника</h2><p class="page-desc">${escapeHtml([person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" "))} · ${escapeHtml(employee.employee_number||"")}</p></div><button type="button" class="logout" id="hr-card-close">Закрыть карточку</button></div>
+        <form id="hr-card-form" class="org-form">
+          <h3>Личные данные</h3>${inputHtml}
+          <h3>Кадровые примечания</h3><div class="field"><label for="hr-card-notes">Примечания</label><textarea id="hr-card-notes" name="notes" rows="3">${escapeHtml(employee.notes||"")}</textarea></div>
+          <div class="field"><label for="hr-card-reason">Причина изменения (для истории)</label><input id="hr-card-reason" name="reason" maxlength="500" placeholder="Например: исправление по заявлению сотрудника"></div>
+          <div class="org-actions"><button class="primary" type="submit" id="hr-card-save">Сохранить изменения</button></div>
+          <div class="message" id="hr-card-message"></div>
+        </form>
+        <h3>Трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Компания</th><th>Подразделение</th><th>Должность</th><th>Дата начала</th><th>Статус</th></tr></thead><tbody>${employmentHtml}</tbody></table></div>
+        <h3>История изменений личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
+        <p class="page-desc">Изменения сохраняются с предыдущими и новыми значениями в кадровой истории. Полная карточка доступна только сотрудникам с групповыми HR-правами.</p>`;
+      document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
+      document.getElementById("hr-card-form").addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=event.currentTarget,button=document.getElementById("hr-card-save"),message=document.getElementById("hr-card-message");
+        const values=Object.fromEntries(new FormData(form).entries());
+        const notes=values.notes,reason=values.reason;
+        delete values.notes;delete values.reason;
+        for(const key of Object.keys(values)) if(values[key]==="") values[key]=null;
+        button.disabled=true;button.textContent="Сохранение…";message.textContent="";
+        const result=await client.functions.invoke("hr-employee-card",{body:{action:"update",tenant_id:tenant.id,employee_id:employeeId,personal_data:values,notes,reason}});
+        if(result.error||!result.data?.success){message.textContent=result.data?.error||"Не удалось сохранить изменения.";button.disabled=false;button.textContent="Сохранить изменения";return;}
+        await loadEmployees();
+        await openEmployeeCard(employeeId);
+      });
+    }
+    document.getElementById("hr-result").addEventListener("click",event=>{
+      const button=event.target.closest(".hr-open-card");
+      if(button) void openEmployeeCard(button.dataset.id);
+    });
     document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
     const editor = document.getElementById("hr-editor");
     const hrForm = document.getElementById("hr-form");
