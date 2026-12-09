@@ -12,7 +12,7 @@
         <div class="auth-brand"><div class="brand-mark">N</div><div><h1>NEXUS ERP 2.0</h1><p>Корпоративная платформа управления</p></div></div>
         <h2>Вход в систему</h2><p class="sub">Используйте рабочую учётную запись NEXUS.</p>
         <form id="login-form">
-          <div class="field"><label for="email">Электронная почта</label><input id="email" name="email" type="email" autocomplete="username" placeholder="name@company.com" required></div>
+          <div class="field"><label for="login">Электронная почта или логин</label><input id="login" name="login" type="text" autocomplete="username" placeholder="name@company.com или login" required></div>
           <div class="field"><label for="password">Пароль</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Введите пароль" required></div>
           <button class="primary" type="submit" ${client ? "" : "disabled"}>Войти</button>
           <div class="message" id="login-message">${escapeHtml(message || (client ? "" : "Не настроен публичный ключ Supabase в config.js."))}</div>
@@ -27,8 +27,42 @@
       const msg = document.getElementById("login-message");
       button.disabled = true; button.textContent = "Проверка…"; msg.textContent = "";
       const data = new FormData(form);
-      const { error } = await client.auth.signInWithPassword({email:data.get("email"), password:data.get("password")});
+      const identifier = String(data.get("login") || "").trim();
+      const email = identifier.includes("@") ? identifier.toLowerCase() : `${identifier.toLowerCase()}@accounts.nexus.invalid`;
+      const { error } = await client.auth.signInWithPassword({email, password:data.get("password")});
       if (error) { msg.textContent = "Не удалось войти. Проверьте почту и пароль."; button.disabled = false; button.textContent = "Войти"; }
+    });
+  }
+
+  function renderPasswordChange(session) {
+    root.innerHTML = `
+      <main class="auth-wrap"><section class="auth-card">
+        <div class="auth-brand"><div class="brand-mark">N</div><div><h1>NEXUS ERP 2.0</h1><p>Nexus Group</p></div></div>
+        <h2>Смена временного пароля</h2><p class="sub">Перед первым входом установите свой постоянный пароль.</p>
+        <form id="first-password-form">
+          <div class="field"><label for="new-password">Новый пароль</label><input id="new-password" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+          <div class="field"><label for="confirm-password">Повторите пароль</label><input id="confirm-password" name="confirm_password" type="password" minlength="12" autocomplete="new-password" required></div>
+          <button class="primary" type="submit">Сохранить пароль</button>
+          <div class="message" id="first-password-message"></div>
+        </form>
+      </section></main>`;
+    document.getElementById("first-password-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const password = String(data.get("password") || "");
+      const confirmation = String(data.get("confirm_password") || "");
+      const message = document.getElementById("first-password-message");
+      const button = form.querySelector("button");
+      if (password.length < 12) { message.textContent = "Пароль должен содержать не менее 12 символов."; return; }
+      if (password !== confirmation) { message.textContent = "Пароли не совпадают."; return; }
+      button.disabled = true; button.textContent = "Сохранение…"; message.textContent = "";
+      const { error } = await client.auth.updateUser({ password });
+      if (error) { message.textContent = "Не удалось изменить пароль. Попробуйте ещё раз."; button.disabled = false; button.textContent = "Сохранить пароль"; return; }
+      const { data: completed, error: completeError } = await client.functions.invoke("account-security", { body: { action: "complete" } });
+      if (completeError || !completed?.completed) { message.textContent = "Пароль изменён, но не удалось завершить настройку. Обновите страницу."; button.disabled = false; button.textContent = "Сохранить пароль"; return; }
+      const { data: current } = await client.auth.getSession();
+      void renderSession(current.session || session);
     });
   }
 
@@ -55,10 +89,23 @@
       <div class="users-heading">
         <div><h1 class="page-title" id="users-page-title">Пользователи</h1><p class="page-desc" id="users-page-desc">Учётные записи и доступ к компаниям группы.</p></div>
         <div class="org-actions">
+          <button class="primary invite-toggle" id="show-create-user" hidden>Создать по логину</button>
           <button class="primary invite-toggle" id="show-invite" hidden>Пригласить пользователя</button>
           <button class="primary invite-toggle" id="show-add-existing" hidden>Добавить пользователя группы</button>
         </div>
       </div>
+      <section class="invite-panel" id="create-user-panel" hidden>
+        <h2>Создание учётной записи</h2>
+        <p class="page-desc">Сотрудник будет входить по логину и временному паролю. При первом входе система попросит сменить пароль.</p>
+        <form id="create-user-form" class="org-form">
+          <div class="field"><label for="create-login">Логин</label><input id="create-login" name="login_name" maxlength="32" pattern="[a-z0-9][a-z0-9._-]{2,31}" required placeholder="ivan.petrov"></div>
+          <div class="field"><label for="create-display-name">Имя пользователя</label><input id="create-display-name" name="display_name" maxlength="160" required placeholder="Иван Петров"></div>
+          <div class="field"><label for="create-company">Компания</label><select id="create-company" name="company_id" required></select></div>
+          <div class="field"><label for="create-role">Роль</label><select id="create-role" name="role_code"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select></div>
+          <div class="org-actions"><button class="primary" type="submit" id="create-user-submit">Создать учётную запись</button><span class="message" id="create-user-message"></span></div>
+        </form>
+        <div id="create-user-result"></div>
+      </section>
       <section class="invite-panel" id="invite-panel" hidden>
         <h2>Приглашение в группу</h2>
         <p class="page-desc">На указанный адрес будет отправлено приглашение для создания учётной записи.</p>
@@ -85,7 +132,9 @@
         <div id="users-result" class="users-result"><p class="page-desc">Загрузка списка…</p></div>
       </section>`;
     const invitePanel = document.getElementById("invite-panel");
+    const createUserPanel = document.getElementById("create-user-panel");
     const existingPanel = document.getElementById("existing-user-panel");
+    document.getElementById("show-create-user").addEventListener("click", () => { createUserPanel.hidden = !createUserPanel.hidden; });
     document.getElementById("show-invite").addEventListener("click", () => { invitePanel.hidden = !invitePanel.hidden; });
     document.getElementById("show-add-existing").addEventListener("click", () => { existingPanel.hidden = !existingPanel.hidden; });
     let managementScope = "group";
@@ -108,7 +157,9 @@
       managementScope = data.scope === "group" ? "group" : "company";
       managedCompanies = data.companies || [];
       document.getElementById("show-invite").hidden = managementScope !== "group";
+      document.getElementById("show-create-user").hidden = managementScope !== "group";
       document.getElementById("show-add-existing").hidden = managementScope !== "company";
+      createUserPanel.hidden = managementScope !== "group" || createUserPanel.hidden;
       invitePanel.hidden = managementScope !== "group" || invitePanel.hidden;
       document.getElementById("users-page-title").textContent = managementScope === "group" ? "Пользователи группы" : "Пользователи компании";
       document.getElementById("users-page-desc").textContent = managementScope === "group"
@@ -116,6 +167,7 @@
         : "Пользователи только тех компаний, которыми вы уполномочены управлять.";
       document.getElementById("users-list-title").textContent = managementScope === "group" ? "Участники группы" : "Участники компании";
       companySelect.innerHTML = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
+      document.getElementById("create-company").innerHTML = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
       const users = data.users || [];
       if (!users.length) {
         target.innerHTML = '<p class="page-desc">Пользователей пока нет.</p>';
@@ -124,7 +176,8 @@
           <div class="table-wrap"><table class="users-table">
             <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Доступ</th></tr></thead>
             <tbody>${users.map(item => {
-              const name = item.display_name || item.email || "Без имени";
+              const name = item.display_name || item.login_name || item.email || "Без имени";
+              const subline = item.login_name ? `Логин: ${item.login_name}` : (item.email || "");
               const companies = (item.companies || []).map(c => c.company_name).join(", ") || "Не назначены";
               const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
               const status = item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
@@ -133,7 +186,7 @@
               const controls = item.membership_status !== "active" || isSelf || !managedCompanies.length
                 ? '<small>Назначение недоступно</small>'
                 : `<div class="access-controls"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="logout assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div>`;
-              return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(item.email || "")}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
+              return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(subline)}</small></td><td>${escapeHtml(companies)}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
             }).join("")}</tbody>
           </table></div>`;
       }
@@ -238,6 +291,24 @@
         await loadUsers();
       }
       button.disabled = false; button.textContent = "Отправить приглашение";
+    });
+    document.getElementById("create-user-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = document.getElementById("create-user-submit");
+      const message = document.getElementById("create-user-message");
+      const result = document.getElementById("create-user-result");
+      const values = Object.fromEntries(new FormData(form).entries());
+      button.disabled = true; button.textContent = "Создание…"; message.textContent = ""; result.innerHTML = "";
+      const { data, error } = await client.functions.invoke("create-group-user", { body: { tenant_id: tenant.id, ...values } });
+      if (error || !data?.success) {
+        message.textContent = data?.error || "Не удалось создать учётную запись.";
+      } else {
+        result.innerHTML = `<div class="notice"><strong>Учётная запись создана</strong><p>Логин: <strong>${escapeHtml(data.login_name)}</strong></p><p>Временный пароль: <code>${escapeHtml(data.temporary_password)}</code></p><p>Сохраните пароль и передайте сотруднику. Повторно он не будет показан.</p></div>`;
+        form.reset();
+        await loadUsers();
+      }
+      button.disabled = false; button.textContent = "Создать учётную запись";
     });
     await loadUsers();
   }
@@ -428,7 +499,7 @@
   }
 
   function renderDashboard(user, context) {
-    const email = escapeHtml(user?.email || "Пользователь");
+    const email = escapeHtml(user?.user_metadata?.display_name || user?.email || "Пользователь");
     const initials = email.slice(0,1).toUpperCase();
     const tenant = context.tenants[0];
     const companies = tenant.companies || [];
@@ -488,6 +559,10 @@
     const sequence = ++renderSequence;
     if (!session?.user) { renderLogin(); return; }
     renderLoading();
+    const { data: security, error: securityError } = await client.functions.invoke("account-security", { body: { action: "status" } });
+    if (sequence !== renderSequence) return;
+    if (securityError || !security?.success) { renderNoAccess("Не удалось проверить состояние безопасности учётной записи. Обновите страницу или обратитесь к администратору."); return; }
+    if (security.must_change_password) { renderPasswordChange(session); return; }
     const { data, error } = await client.functions.invoke("get-core-context");
     if (sequence !== renderSequence) return;
     if (error || !data?.success || !data.context) {
