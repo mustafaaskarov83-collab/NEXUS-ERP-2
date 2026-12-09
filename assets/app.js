@@ -98,7 +98,7 @@
         <h2>Создание учётной записи</h2>
         <p class="page-desc">Сотрудник будет входить по логину и временному паролю. При первом входе система попросит сменить пароль.</p>
         <form id="create-user-form" class="org-form">
-          <div class="field"><label for="create-login">Логин</label><input id="create-login" name="login_name" maxlength="32" pattern="[a-z0-9][a-z0-9._-]{2,31}" required placeholder="ivan.petrov"></div>
+          <div class="field"><label for="create-login">Логин</label><input id="create-login" name="login_name" maxlength="32" pattern="[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]" required placeholder="ivan.petrov"></div>
           <div class="field"><label for="create-display-name">Имя пользователя</label><input id="create-display-name" name="display_name" maxlength="160" required placeholder="Иван Петров"></div>
           <div class="field"><label for="create-company">Компания</label><select id="create-company" name="company_id" required></select></div>
           <div class="field"><label for="create-role">Роль</label><select id="create-role" name="role_code"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select></div>
