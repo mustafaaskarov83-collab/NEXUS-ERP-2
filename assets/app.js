@@ -268,7 +268,7 @@
           <tbody>${employees.map(item => {
             const fullName = [item.family_name, item.given_name, item.middle_name].filter(Boolean).join(" ") || item.display_name || "Без имени";
             const employments = item.employments || [];
-            const companies = [...new Set(employments.map(e => e.company_name).filter(Boolean))].join(", ") || "Не назначена";
+            const companies = [...new Set(employments.map(e => [e.company_name, e.organizational_unit_name].filter(Boolean).join(" / ")).filter(Boolean))].join(", ") || "Не назначена";
             const status = item.status === "active" ? "Активен" : item.status === "archived" ? "В архиве" : "Неактивен";
             return `<tr>
               <td><strong>${escapeHtml(fullName)}</strong></td>
