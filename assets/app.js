@@ -236,8 +236,23 @@
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
         <div><h1 class="page-title">Кадровый учёт</h1><p class="page-desc">Карточки сотрудников группы и их трудовые отношения.</p></div>
-        <button class="logout" id="hr-refresh">Обновить</button>
+        <div class="org-actions"><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
       </div>
+      <section class="invite-panel" id="hr-editor" hidden>
+        <h2>Новая карточка сотрудника</h2>
+        <p class="page-desc">Сейчас создаётся основная карточка человека и первая запись о работе в выбранной компании. Дополнительные поля и импорт Excel подключим после сверки с твоим исходным файлом.</p>
+        <form id="hr-form" class="org-form">
+          <div class="field"><label for="hr-family-name">Фамилия *</label><input id="hr-family-name" name="family_name" maxlength="160" required></div>
+          <div class="field"><label for="hr-given-name">Имя *</label><input id="hr-given-name" name="given_name" maxlength="160" required></div>
+          <div class="field"><label for="hr-middle-name">Отчество</label><input id="hr-middle-name" name="middle_name" maxlength="160"></div>
+          <div class="field"><label for="hr-number">Табельный номер</label><input id="hr-number" name="employee_number" maxlength="80"></div>
+          <div class="field"><label for="hr-company">Компания *</label><select id="hr-company" name="company_id" required>${(tenant.companies || []).map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></div>
+          <div class="field"><label for="hr-start-date">Дата начала работы *</label><input id="hr-start-date" name="start_date" type="date" required></div>
+          <div class="field"><label for="hr-employment-type">Тип занятости</label><select id="hr-employment-type" name="employment_type"><option value="primary">Основное место работы</option><option value="secondary">Совместительство</option><option value="temporary">Временная работа</option><option value="contract">Договор</option></select></div>
+          <div class="org-actions"><button class="primary" type="submit" id="hr-save">Сохранить сотрудника</button><button class="logout" type="button" id="hr-cancel">Отмена</button></div>
+          <div class="message" id="hr-form-message"></div>
+        </form>
+      </section>
       <section class="users-panel">
         <div class="users-toolbar"><h2>Сотрудники</h2><span class="page-desc" id="hr-count"></span></div>
         <div id="hr-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
@@ -281,6 +296,43 @@
         </table></div>`;
     }
     document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
+    const editor = document.getElementById("hr-editor");
+    const hrForm = document.getElementById("hr-form");
+    document.getElementById("hr-add").addEventListener("click", () => {
+      hrForm.reset();
+      document.getElementById("hr-form-message").textContent = "";
+      editor.hidden = false;
+      editor.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    document.getElementById("hr-cancel").addEventListener("click", () => {
+      editor.hidden = true;
+      hrForm.reset();
+      document.getElementById("hr-form-message").textContent = "";
+    });
+    hrForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("hr-save");
+      const message = document.getElementById("hr-form-message");
+      const formData = new FormData(hrForm);
+      const payload = Object.fromEntries(formData.entries());
+      button.disabled = true;
+      button.textContent = "Сохранение…";
+      message.textContent = "";
+      const { data, error } = await client.functions.invoke("hr-create-employee", {
+        body: { tenant_id: tenant.id, ...payload }
+      });
+      if (error || !data?.success) {
+        message.textContent = data?.error || "Не удалось сохранить карточку. Повторите попытку.";
+        button.disabled = false;
+        button.textContent = "Сохранить сотрудника";
+        return;
+      }
+      editor.hidden = true;
+      hrForm.reset();
+      button.disabled = false;
+      button.textContent = "Сохранить сотрудника";
+      await loadEmployees();
+    });
     await loadEmployees();
   }
 
