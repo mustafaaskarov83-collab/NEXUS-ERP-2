@@ -534,6 +534,7 @@
       ["gender","Пол","select-gender"]
     ];
     const fieldLabel = Object.fromEntries(personalFields.map(([key,label])=>[key,label]));
+    fieldLabel.notes = "Кадровые примечания";
     async function openEmployeeCard(employeeId) {
       cardPanel.hidden = false;
       cardPanel.innerHTML = '<p class="page-desc">Загрузка карточки сотрудника…</p>';
