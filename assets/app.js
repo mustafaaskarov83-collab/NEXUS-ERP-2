@@ -101,6 +101,7 @@
           <div class="field"><label for="create-login">Логин</label><input id="create-login" name="login_name" maxlength="32" pattern="[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]" required placeholder="ivan.petrov"></div>
           <div class="field"><label for="create-display-name">Имя пользователя</label><input id="create-display-name" name="display_name" maxlength="160" required placeholder="Иван Петров"></div>
           <div class="field"><label for="create-company">Компания</label><select id="create-company" name="company_id" required></select></div>
+          <div class="field"><label for="create-employee">Сотрудник компании</label><select id="create-employee" name="employee_id" required><option value="">Сначала выберите компанию</option></select></div>
           <div class="field"><label for="create-role">Роль</label><select id="create-role" name="role_code"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select></div>
           <div class="org-actions"><button class="primary" type="submit" id="create-user-submit">Создать учётную запись</button><span class="message" id="create-user-message"></span></div>
         </form>
@@ -139,7 +140,35 @@
     document.getElementById("show-add-existing").addEventListener("click", () => { existingPanel.hidden = !existingPanel.hidden; });
     let managementScope = "group";
     let managedCompanies = [];
+    let linkableEmployees = [];
     const companySelect = document.getElementById("existing-company");
+    const createCompanySelect = document.getElementById("create-company");
+    const createEmployeeSelect = document.getElementById("create-employee");
+    function refreshEmployeeOptions() {
+      const companyId = createCompanySelect.value;
+      const eligible = linkableEmployees.filter(employee =>
+        (employee.employments || []).some(employment => employment.company_id === companyId && employment.status === "active")
+      );
+      createEmployeeSelect.innerHTML = eligible.length
+        ? '<option value="">Выберите сотрудника</option>' + eligible.map(employee => {
+            const fullName = [employee.family_name, employee.given_name, employee.middle_name].filter(Boolean).join(" ") || employee.display_name || "Без имени";
+            const label = employee.employee_number ? fullName + " · № " + employee.employee_number : fullName;
+            return '<option value="' + escapeHtml(employee.id) + '">' + escapeHtml(label) + '</option>';
+          }).join("")
+        : '<option value="">Нет доступных сотрудников</option>';
+      createEmployeeSelect.disabled = eligible.length === 0;
+      document.getElementById("create-user-submit").disabled = eligible.length === 0;
+      document.getElementById("create-user-message").textContent = eligible.length
+        ? ""
+        : "В этой компании пока нет активных сотрудников без учётной записи. Сначала создайте карточку в разделе «Кадровый учёт».";
+    }
+    createCompanySelect.addEventListener("change", refreshEmployeeOptions);
+    createEmployeeSelect.addEventListener("change", () => {
+      const selected = linkableEmployees.find(employee => employee.id === createEmployeeSelect.value);
+      if (!selected) return;
+      const fullName = [selected.family_name, selected.given_name, selected.middle_name].filter(Boolean).join(" ") || selected.display_name || "";
+      if (fullName) document.getElementById("create-display-name").value = fullName;
+    });
 
     async function loadUsers(searchEmail = null) {
       const target = document.getElementById("users-result");
@@ -168,6 +197,15 @@
       document.getElementById("users-list-title").textContent = managementScope === "group" ? "Участники группы" : "Участники компании";
       companySelect.innerHTML = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
       document.getElementById("create-company").innerHTML = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
+      const { data: employeeData, error: employeeError } = await client.functions.invoke("hr-employees", {
+        body: { tenant_id: tenant.id, linkable_only: true }
+      });
+      linkableEmployees = !employeeError && employeeData?.success ? (employeeData.employees || []) : [];
+      refreshEmployeeOptions();
+      if (employeeError || !employeeData?.success) {
+        document.getElementById("create-user-message").textContent = employeeData?.error || "Не удалось загрузить список сотрудников.";
+        document.getElementById("create-user-submit").disabled = true;
+      }
       const users = data.users || [];
       if (!users.length) {
         target.innerHTML = '<p class="page-desc">Пользователей пока нет.</p>';
@@ -304,11 +342,11 @@
       if (error || !data?.success) {
         message.textContent = data?.error || "Не удалось создать учётную запись.";
       } else {
-        result.innerHTML = `<div class="notice"><strong>Учётная запись создана</strong><p>Логин: <strong>${escapeHtml(data.login_name)}</strong></p><p>Временный пароль: <code>${escapeHtml(data.temporary_password)}</code></p><p>Сохраните пароль и передайте сотруднику. Повторно он не будет показан.</p></div>`;
+        result.innerHTML = `<div class="notice"><strong>Учётная запись создана</strong><p>Логин: <strong>${escapeHtml(data.login_name)}</strong></p><p>Связь с карточкой сотрудника: создана.</p><p>Временный пароль: <code>${escapeHtml(data.temporary_password)}</code></p><p>Сохраните пароль и передайте сотруднику. Повторно он не будет показан.</p></div>`;
         form.reset();
         await loadUsers();
       }
-      button.disabled = false; button.textContent = "Создать учётную запись";
+      button.disabled = !createEmployeeSelect.value; button.textContent = "Создать учётную запись";
     });
     await loadUsers();
   }
