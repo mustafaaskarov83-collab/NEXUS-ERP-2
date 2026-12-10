@@ -560,6 +560,7 @@
       const employmentOptions = employee.employment_options || {};
       const units = employmentOptions.organizational_units || [];
       const positions = employmentOptions.positions || [];
+      const staffingPositions = employmentOptions.staffing_positions || [];
       const scopedOptions = (items, companyId, selectedId) => {
         const filtered = items.filter(item => !item.company_id || item.company_id === companyId);
         return '<option value="">Не выбрано</option>' + filtered.map(item => `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
@@ -568,6 +569,14 @@
         const companyOptions = (tenant.companies || []).map(c => `<option value="${escapeHtml(c.id)}" ${e.company_id === c.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("");
         const unitOptions = scopedOptions(units, e.company_id, e.organizational_unit_id);
         const positionOptions = scopedOptions(positions, e.company_id, e.position_id);
+        const staffingOptions = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
+          .filter(sp => sp.company_id === e.company_id && (Number(sp.vacant_units) > 0 || sp.id === e.staffing_position_id))
+          .map(sp => {
+            const dept = units.find(u => u.id === sp.department_unit_id);
+            const sub = units.find(u => u.id === sp.subdivision_unit_id);
+            const label = [sp.position_name, dept?.name, sub?.name, `свободно: ${sp.vacant_units}`].filter(Boolean).join(" · ");
+            return `<option value="${escapeHtml(sp.id)}" ${e.staffing_position_id === sp.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
+          }).join("");
         const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
         const statusOptions = [["planned","Запланировано"],["active","Активно"],["suspended","Приостановлено"],["ended","Завершено"]].map(([v,l]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${l}</option>`).join("");
         const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
@@ -583,6 +592,8 @@
               <div class="field"><label>Компания</label><select name="company_id" class="hr-employment-company" required>${companyOptions}</select></div>
               <div class="field"><label>Подразделение</label><select name="organizational_unit_id" class="hr-employment-unit">${unitOptions}</select></div>
               <div class="field"><label>Должность</label><select name="position_id" class="hr-employment-position">${positionOptions}</select></div>
+              <div class="field"><label>Штатная позиция</label><select name="staffing_position_id" class="hr-employment-staffing">${staffingOptions}</select><small class="page-desc">Выберите утверждённую штатную позицию. Система проверит свободные ставки.</small></div>
+              <div class="field"><label>Доля штатной единицы</label><input name="staffing_fraction" type="number" min="0.25" max="1" step="0.25" value="${escapeHtml(e.staffing_fraction ?? 1)}" required></div>
               <div class="field"><label>Тип занятости</label><select name="employment_type">${typeOptions}</select></div>
               <div class="field"><label>Статус</label><select name="status">${statusOptions}</select></div>
               <div class="field"><label>Дата начала работы</label><input name="start_date" type="date" value="${escapeHtml(e.start_date || "")}" required></div>
@@ -606,7 +617,7 @@
             ${positions.length ? "" : '<p class="page-desc">Справочник должностей пока пуст. Должности добавим на следующем этапе.</p>'}
           </section>`;
       }).join("") || '<p class="page-desc">Трудоустройств пока нет.</p>';
-      const employmentFieldLabels = {company_id:"Компания",organizational_unit_id:"Подразделение",position_id:"Должность",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
+      const employmentFieldLabels = {company_id:"Компания",organizational_unit_id:"Подразделение",position_id:"Должность",staffing_position_id:"Штатная позиция",staffing_fraction:"Доля ставки",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
       const employmentEventLabels = {hired:"Приём",transferred:"Перевод",position_changed:"Изменение должности",status_changed:"Изменение статуса",terminated:"Увольнение",data_corrected:"Корректировка данных"};
       const employmentHistoryHtml = (employee.employment_history || []).map(ev => {
         const changed = Object.keys(ev.new_values || {}).map(k => employmentFieldLabels[k] || k).join(", ");
@@ -651,6 +662,23 @@
           const companyId = companySelect.value;
           form.querySelector(".hr-employment-unit").innerHTML = scopedOptions(units, companyId, "");
           form.querySelector(".hr-employment-position").innerHTML = scopedOptions(positions, companyId, "");
+          const staffingSelect = form.querySelector(".hr-employment-staffing");
+          staffingSelect.innerHTML = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
+            .filter(sp => sp.company_id === companyId && Number(sp.vacant_units) > 0)
+            .map(sp => {
+              const dept = units.find(u => u.id === sp.department_unit_id);
+              const sub = units.find(u => u.id === sp.subdivision_unit_id);
+              return `<option value="${escapeHtml(sp.id)}">${escapeHtml([sp.position_name,dept?.name,sub?.name,`свободно: ${sp.vacant_units}`].filter(Boolean).join(" · "))}</option>`;
+            }).join("");
+        });
+      });
+      cardPanel.querySelectorAll(".hr-employment-staffing").forEach(staffingSelect => {
+        staffingSelect.addEventListener("change", () => {
+          const form = staffingSelect.closest(".hr-employment-form");
+          const selected = staffingPositions.find(sp => sp.id === staffingSelect.value);
+          if (!selected) return;
+          form.querySelector(".hr-employment-position").value = selected.position_id;
+          form.querySelector(".hr-employment-unit").value = selected.subdivision_unit_id || selected.department_unit_id;
         });
       });
       cardPanel.querySelectorAll(".hr-employment-form").forEach(form => {
