@@ -749,7 +749,8 @@
           <div class="field"><label>Компания</label><select name="company_id" id="staffing-company" required></select></div>
           <div class="field"><label>Отдел</label><select name="department_unit_id" id="staffing-department" required></select></div>
           <div class="field"><label>Подразделение</label><select name="subdivision_unit_id" id="staffing-subdivision"><option value="">Не указано</option></select></div>
-          <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select></div>
+          <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select><button type="button" class="logout" id="staffing-add-position" style="margin-top:8px">Добавить должность в справочник</button></div>
+          <div class="invite-panel" id="staffing-position-editor" hidden><h3>Новая должность</h3><div class="field"><label>Код должности</label><input id="staffing-position-code" maxlength="50"></div><div class="field"><label>Название должности</label><input id="staffing-position-name" maxlength="160"></div><button type="button" class="primary" id="staffing-position-create">Создать должность</button><div class="message" id="staffing-position-message"></div></div>
           <div class="field"><label>Количество штатных единиц</label><input name="approved_units" type="number" min="0.25" max="9999" step="0.25" required></div>
           <div class="field"><label>Оклад (необязательно, ориентир)</label><input name="reference_salary" type="number" min="0" step="0.01" placeholder="Не задан"></div>
           <div class="field"><label>Статус</label><select name="status"><option value="active">Активна</option><option value="closed">Закрыта</option></select></div>
@@ -829,6 +830,22 @@
     document.getElementById("staffing-company").addEventListener("change",()=>{refreshDepartments();refreshPositions();});
     document.getElementById("staffing-department").addEventListener("change",()=>refreshSubdivisions());
     document.getElementById("staffing-add").addEventListener("click",()=>edit());
+    document.getElementById("staffing-add-position").addEventListener("click",()=>{document.getElementById("staffing-position-editor").hidden=false;});
+    document.getElementById("staffing-position-create").addEventListener("click",async()=>{
+      const code=document.getElementById("staffing-position-code").value.trim();
+      const name=document.getElementById("staffing-position-name").value.trim();
+      const message=document.getElementById("staffing-position-message");
+      const companyId=document.getElementById("staffing-company").value;
+      if(!code||!name){message.textContent="Укажите код и название должности.";return;}
+      const button=document.getElementById("staffing-position-create");button.disabled=true;message.textContent="";
+      const result=await client.functions.invoke("hr-staffing",{body:{action:"create_position",tenant_id:tenant.id,company_id:companyId||null,code,name}});
+      button.disabled=false;
+      if(result.error||!result.data?.success){message.textContent=result.data?.error||"Не удалось создать должность.";return;}
+      const refreshed=await client.functions.invoke("hr-staffing",{body:{action:"list",tenant_id:tenant.id}});
+      if(refreshed.data?.success){options.positions=refreshed.data.positions||[];refreshPositions(result.data.position_id);}
+      document.getElementById("staffing-position-editor").hidden=true;
+      document.getElementById("staffing-position-code").value="";document.getElementById("staffing-position-name").value="";
+    });
     document.getElementById("staffing-cancel").addEventListener("click",()=>{editor.hidden=true;});
     document.getElementById("staffing-back").addEventListener("click",()=>renderHrEmployeesPage(user,context));
     document.getElementById("staffing-refresh").addEventListener("click",load);
