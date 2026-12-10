@@ -436,7 +436,7 @@
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
         <div><h1 class="page-title">Кадровый учёт</h1><p class="page-desc">Карточки сотрудников группы и их трудовые отношения.</p></div>
-        <div class="org-actions"><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
+        <div class="org-actions"><button class="logout" id="hr-staffing">Штатное расписание</button><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
       </div>
       <div class="notice" id="hr-success" hidden></div>
       <section class="invite-panel" id="hr-card-panel" hidden></section>
@@ -484,6 +484,7 @@
         <div id="hr-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
       </section>
       <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Персональные и паспортные сведения не выводятся в общий список сотрудников.</div>`;
+    document.getElementById("hr-staffing").addEventListener("click",()=>renderHrStaffingPage(user,context));
     async function loadEmployees() {
       const target = document.getElementById("hr-result");
       const refresh = document.getElementById("hr-refresh");
@@ -731,6 +732,119 @@
       await loadEmployees();
     });
     await loadEmployees();
+  }
+
+  async function renderHrStaffingPage(user, context) {
+    const tenant = context.tenants[0];
+    const content = document.querySelector(".content");
+    if (!content) return;
+    content.innerHTML = `
+      <div class="users-heading">
+        <div><h1 class="page-title">Штатное расписание</h1><p class="page-desc">Штатные единицы, занятость и вакансии по компаниям группы.</p></div>
+        <div class="org-actions"><button class="logout" id="staffing-back">К кадровому учёту</button><button class="primary" id="staffing-add">Добавить штатную позицию</button></div>
+      </div>
+      <section class="invite-panel" id="staffing-editor" hidden>
+        <h2 id="staffing-editor-title">Новая штатная позиция</h2>
+        <form id="staffing-form" class="org-form">
+          <div class="field"><label>Компания</label><select name="company_id" id="staffing-company" required></select></div>
+          <div class="field"><label>Отдел</label><select name="department_unit_id" id="staffing-department" required></select></div>
+          <div class="field"><label>Подразделение</label><select name="subdivision_unit_id" id="staffing-subdivision"><option value="">Не указано</option></select></div>
+          <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select></div>
+          <div class="field"><label>Количество штатных единиц</label><input name="approved_units" type="number" min="0.25" max="9999" step="0.25" required></div>
+          <div class="field"><label>Оклад (необязательно, ориентир)</label><input name="reference_salary" type="number" min="0" step="0.01" placeholder="Не задан"></div>
+          <div class="field"><label>Статус</label><select name="status"><option value="active">Активна</option><option value="closed">Закрыта</option></select></div>
+          <div class="field"><label>Причина создания / изменения</label><input name="reason" maxlength="500" required placeholder="Например: утверждение штатного расписания"></div>
+          <div class="org-actions"><button class="primary" type="submit" id="staffing-save">Сохранить</button><button class="logout" type="button" id="staffing-cancel">Отмена</button></div>
+          <div class="message" id="staffing-message"></div>
+        </form>
+      </section>
+      <section class="users-panel">
+        <div class="users-toolbar"><h2>Штатные позиции</h2><button class="logout" id="staffing-refresh">Обновить</button></div>
+        <div id="staffing-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
+      </section>
+      <div class="notice">Занятые ставки рассчитываются по активным, запланированным и приостановленным трудоустройствам. Уменьшить штат ниже занятого количества нельзя.</div>`;
+    const editor=document.getElementById("staffing-editor");
+    const form=document.getElementById("staffing-form");
+    const target=document.getElementById("staffing-result");
+    let rows=[],options={companies:[],organizational_units:[],positions:[]},editingId=null;
+    function fillSelect(select,items,placeholder,selected=""){
+      select.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${escapeHtml(x.id)}" ${selected===x.id?"selected":""}>${escapeHtml(x.name)}${x.code?" · "+escapeHtml(x.code):""}</option>`).join("");
+    }
+    function refreshDepartments(selected=""){
+      const companyId=document.getElementById("staffing-company").value;
+      const items=options.organizational_units.filter(x=>x.unit_type_code==="department"&&(!x.company_id||x.company_id===companyId));
+      fillSelect(document.getElementById("staffing-department"),items,"Выберите отдел",selected);
+      refreshSubdivisions();
+    }
+    function refreshSubdivisions(selected=""){
+      const deptId=document.getElementById("staffing-department").value;
+      const items=options.organizational_units.filter(x=>x.parent_unit_id===deptId);
+      fillSelect(document.getElementById("staffing-subdivision"),items,"Без подразделения",selected);
+    }
+    function refreshPositions(selected=""){
+      const companyId=document.getElementById("staffing-company").value;
+      const items=options.positions.filter(x=>!x.company_id||x.company_id===companyId);
+      fillSelect(document.getElementById("staffing-position"),items,"Выберите должность",selected);
+    }
+    async function load(){
+      document.getElementById("staffing-refresh").disabled=true;
+      target.innerHTML='<p class="page-desc">Загрузка штатного расписания…</p>';
+      const {data,error}=await client.functions.invoke("hr-staffing",{body:{action:"list",tenant_id:tenant.id}});
+      document.getElementById("staffing-refresh").disabled=false;
+      if(error||!data?.success){target.innerHTML=`<p class="message">${escapeHtml(data?.error||"Не удалось загрузить штатное расписание. Проверьте права доступа.")}</p>`;return;}
+      rows=data.staffing_positions||[];
+      options={companies:data.companies||[],organizational_units:data.organizational_units||[],positions:data.positions||[]};
+      fillSelect(document.getElementById("staffing-company"),options.companies,"Выберите компанию");
+      refreshDepartments();refreshPositions();
+      if(!rows.length){target.innerHTML='<p class="page-desc">Штатных позиций пока нет. Добавьте первую позицию.</p>';return;}
+      target.innerHTML=`<div class="table-wrap"><table class="users-table">
+        <thead><tr><th>Компания</th><th>Код отдела</th><th>Название отдела</th><th>Подразделение</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody>${rows.map(x=>`<tr>
+          <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
+          <td>${escapeHtml(x.subdivision_name||"—")}</td><td>${escapeHtml(x.position_name||"—")}</td>
+          <td>${escapeHtml(x.approved_units)}</td><td>${escapeHtml(x.occupied_units)}</td><td><strong>${escapeHtml(x.vacant_units)}</strong></td>
+          <td>${x.reference_salary==null?"—":escapeHtml(Number(x.reference_salary).toLocaleString("ru-RU"))}</td>
+          <td>${x.status==="active"?"Активна":"Закрыта"}</td>
+          <td><button class="logout staffing-edit" data-id="${escapeHtml(x.id)}">Изменить</button></td>
+        </tr>`).join("")}</tbody></table></div>
+        <h3>История изменений</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Штатная позиция</th><th>Дата</th><th>Событие</th><th>Причина</th></tr></thead><tbody>
+        ${rows.flatMap(x=>(x.history||[]).map(h=>`<tr><td>${escapeHtml(x.department_name+" · "+x.position_name)}</td><td>${escapeHtml(new Date(h.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(h.event_type)}</td><td>${escapeHtml(h.reason||"—")}</td></tr>`)).join("")||'<tr><td colspan="4">История пока пуста.</td></tr>'}
+        </tbody></table></div>`;
+      target.querySelectorAll(".staffing-edit").forEach(btn=>btn.addEventListener("click",()=>edit(rows.find(x=>x.id===btn.dataset.id))));
+    }
+    function edit(item=null){
+      editingId=item?.id||null;
+      form.reset();
+      document.getElementById("staffing-editor-title").textContent=item?"Изменение штатной позиции":"Новая штатная позиция";
+      document.getElementById("staffing-company").value=item?.company_id||"";
+      refreshDepartments(item?.department_unit_id||"");
+      refreshSubdivisions(item?.subdivision_unit_id||"");
+      refreshPositions(item?.position_id||"");
+      form.elements.approved_units.value=item?.approved_units??1;
+      form.elements.reference_salary.value=item?.reference_salary??"";
+      form.elements.status.value=item?.status||"active";
+      form.elements.reason.value="";
+      editor.hidden=false;editor.scrollIntoView({behavior:"smooth",block:"start"});
+    }
+    document.getElementById("staffing-company").addEventListener("change",()=>{refreshDepartments();refreshPositions();});
+    document.getElementById("staffing-department").addEventListener("change",()=>refreshSubdivisions());
+    document.getElementById("staffing-add").addEventListener("click",()=>edit());
+    document.getElementById("staffing-cancel").addEventListener("click",()=>{editor.hidden=true;});
+    document.getElementById("staffing-back").addEventListener("click",()=>renderHrEmployeesPage(user,context));
+    document.getElementById("staffing-refresh").addEventListener("click",load);
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const button=document.getElementById("staffing-save"),message=document.getElementById("staffing-message");
+      const values=Object.fromEntries(new FormData(form).entries());
+      if(!values.subdivision_unit_id) values.subdivision_unit_id=null;
+      if(!values.reference_salary) values.reference_salary=null;
+      button.disabled=true;button.textContent="Сохранение…";message.textContent="";
+      const {data,error}=await client.functions.invoke("hr-staffing",{body:{action:"save",tenant_id:tenant.id,staffing_position_id:editingId,...values}});
+      button.disabled=false;button.textContent="Сохранить";
+      if(error||!data?.success){message.textContent=data?.error||"Не удалось сохранить штатную позицию.";return;}
+      editor.hidden=true;await load();
+    });
+    await load();
   }
 
   function renderDashboard(user, context) {
