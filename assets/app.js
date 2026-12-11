@@ -800,15 +800,20 @@
       select.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${escapeHtml(x.id)}" ${selected===x.id?"selected":""}>${escapeHtml(x.name)}${x.code?" · "+escapeHtml(x.code):""}</option>`).join("");
     }
     function refreshDepartments(selected=""){
-      const companyId=document.getElementById("staffing-company").value;
-      const items=options.organizational_units.filter(x=>!x.company_id||x.company_id===companyId);
-      fillSelect(document.getElementById("staffing-department"),items,"Выберите основное подразделение",selected);
+      const companyId=String(document.getElementById("staffing-company").value||"");
+      const items=options.organizational_units.filter(x=>!x.company_id||String(x.company_id)===companyId);
+      const select=document.getElementById("staffing-department");
+      fillSelect(select,items,"Выберите основное подразделение");
+      if(selected)select.value=String(selected);
       refreshSubdivisions();
     }
     function refreshSubdivisions(selected=""){
-      const deptId=document.getElementById("staffing-department").value;
-      const items=options.organizational_units.filter(x=>x.parent_unit_id===deptId);
-      fillSelect(document.getElementById("staffing-subdivision"),items,"Без подразделения",selected);
+      const deptId=String(document.getElementById("staffing-department").value||"");
+      const companyId=String(document.getElementById("staffing-company").value||"");
+      const items=deptId?options.organizational_units.filter(x=>
+        String(x.parent_unit_id||"")===deptId&&(!x.company_id||String(x.company_id)===companyId)
+      ):[];
+      fillSelect(document.getElementById("staffing-subdivision"),items,"Без подразделения",String(selected||""));
     }
     function refreshPositions(selected=""){
       const companyId=document.getElementById("staffing-company").value;
