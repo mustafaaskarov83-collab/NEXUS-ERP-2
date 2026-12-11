@@ -16,3 +16,13 @@
 .org-actions .message{color:#ffb7b7;margin:0}
 .nav-item[role=button]{cursor:pointer}
 @media(max-width:650px){.org-form{grid-template-columns:1fr}.org-actions{align-items:stretch;flex-direction:column}.org-actions .primary{width:100%}}
+
+.staffing-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:4px 0 16px}
+.staffing-metric{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:15px 16px}
+.staffing-metric span{display:block;color:var(--muted);font-size:11px;margin-bottom:8px}
+.staffing-metric strong{display:block;color:#edf2fa;font-size:22px;font-weight:650}
+.staffing-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(160px,1fr));gap:10px;margin:0 0 16px}
+.staffing-filters input,.staffing-filters select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#0d1726;color:#edf2fa;outline:none}
+.staffing-filters input:focus,.staffing-filters select:focus{border-color:var(--accent)}
+@media(max-width:850px){.staffing-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.staffing-filters{grid-template-columns:1fr}.staffing-metric strong{font-size:19px}}
