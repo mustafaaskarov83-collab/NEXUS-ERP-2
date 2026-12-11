@@ -776,7 +776,7 @@
         <form id="staffing-form" class="org-form">
           <div class="field"><label>Компания</label><select name="company_id" id="staffing-company" required></select></div>
           <div class="field"><label>Основное подразделение</label><select name="department_unit_id" id="staffing-department" required></select></div>
-          <div class="field"><label>Вложенное подразделение (необязательно)</label><select name="subdivision_unit_id" id="staffing-subdivision"><option value="">Не указано</option></select></div>
+          <div class="field"><label>Вложенные подразделения (необязательно)</label><div id="staffing-hierarchy-levels"></div><input type="hidden" name="subdivision_unit_id" id="staffing-subdivision" value=""></div>
           <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select><button type="button" class="logout" id="staffing-add-position" style="margin-top:8px">Добавить должность в справочник</button></div>
           <div class="invite-panel" id="staffing-position-editor" hidden><h3>Новая должность</h3><div class="field"><label>Код должности</label><input id="staffing-position-code" maxlength="50"></div><div class="field"><label>Название должности</label><input id="staffing-position-name" maxlength="160"></div><button type="button" class="primary" id="staffing-position-create">Создать должность</button><div class="message" id="staffing-position-message"></div></div>
           <div class="field"><label>Количество штатных единиц</label><input name="approved_units" type="number" min="0.25" max="9999" step="0.25" required></div>
@@ -807,13 +807,53 @@
       if(selected)select.value=String(selected);
       refreshSubdivisions();
     }
+    function getUnitPath(rootId,leafId){
+      if(!rootId||!leafId||String(rootId)===String(leafId))return [];
+      const byId=new Map(options.organizational_units.map(x=>[String(x.id),x]));
+      const path=[];const seen=new Set();let current=byId.get(String(leafId));
+      while(current&&String(current.id)!==String(rootId)&&!seen.has(String(current.id))){
+        seen.add(String(current.id));path.unshift(String(current.id));
+        current=byId.get(String(current.parent_unit_id||""));
+      }
+      return current&&String(current.id)===String(rootId)?path:[];
+    }
+    function getUnitPathLabel(rootId,leafId){
+      return getUnitPath(rootId,leafId).map(id=>options.organizational_units.find(x=>String(x.id)===id)?.name||"").filter(Boolean).join(" → ")||"—";
+    }
     function refreshSubdivisions(selected=""){
-      const deptId=String(document.getElementById("staffing-department").value||"");
+      const container=document.getElementById("staffing-hierarchy-levels");
+      const hidden=document.getElementById("staffing-subdivision");
+      const rootId=String(document.getElementById("staffing-department").value||"");
       const companyId=String(document.getElementById("staffing-company").value||"");
-      const items=deptId?options.organizational_units.filter(x=>
-        String(x.parent_unit_id||"")===deptId&&(!x.company_id||String(x.company_id)===companyId)
-      ):[];
-      fillSelect(document.getElementById("staffing-subdivision"),items,"Без подразделения",String(selected||""));
+      container.innerHTML="";hidden.value="";
+      if(!rootId)return;
+      const selectedPath=getUnitPath(rootId,String(selected||""));
+      function appendLevel(parentId,path,level,selectedAncestor){
+        const children=options.organizational_units.filter(x=>
+          String(x.parent_unit_id||"")===String(parentId)&&(!x.company_id||String(x.company_id)===companyId)
+        );
+        if(!children.length)return;
+        const select=document.createElement("select");
+        select.setAttribute("aria-label","Вложенное подразделение, уровень "+(level+1));
+        select.innerHTML='<option value="">Без дополнительного подразделения</option>'+children.map(x=>
+          '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+(x.code?' · '+escapeHtml(x.code):'')+'</option>'
+        ).join("");
+        const selectedId=String(path[level]||"");
+        if(selectedId&&children.some(x=>String(x.id)===selectedId))select.value=selectedId;
+        container.appendChild(select);
+        if(select.value){
+          hidden.value=select.value;
+          appendLevel(select.value,path,level+1,select.value);
+        }
+        select.addEventListener("change",()=>{
+          const selects=Array.from(container.querySelectorAll("select"));
+          const index=selects.indexOf(select);
+          selects.slice(index+1).forEach(node=>node.remove());
+          hidden.value=String(select.value||selectedAncestor||"");
+          if(select.value)appendLevel(String(select.value),[],0,String(select.value));
+        });
+      }
+      appendLevel(rootId,selectedPath,0,"");
     }
     function refreshPositions(selected=""){
       const companyId=document.getElementById("staffing-company").value;
@@ -832,10 +872,10 @@
       refreshDepartments();refreshPositions();
       if(!rows.length){target.innerHTML='<p class="page-desc">Штатных позиций пока нет. Добавьте первую позицию.</p>';return;}
       target.innerHTML=`<div class="table-wrap"><table class="users-table">
-        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Подразделение</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
+        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Вложенность подразделений</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>${rows.map(x=>`<tr>
           <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
-          <td>${escapeHtml(x.subdivision_name||"—")}</td><td>${escapeHtml(x.position_name||"—")}</td>
+          <td>${escapeHtml(getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id))}</td><td>${escapeHtml(x.position_name||"—")}</td>
           <td>${escapeHtml(x.approved_units)}</td><td>${escapeHtml(x.occupied_units)}</td><td><strong>${escapeHtml(x.vacant_units)}</strong></td>
           <td>${x.reference_salary==null?"—":escapeHtml(Number(x.reference_salary).toLocaleString("ru-RU"))}</td>
           <td>${x.status==="active"?"Активна":"Закрыта"}</td>
