@@ -789,6 +789,12 @@
       </section>
       <section class="users-panel">
         <div class="users-toolbar"><h2>Штатные позиции</h2><button class="logout" id="staffing-refresh">Обновить</button></div>
+        <div class="staffing-metrics" id="staffing-metrics"></div>
+        <div class="staffing-filters">
+          <input id="staffing-search" type="search" placeholder="Поиск: подразделение или должность">
+          <select id="staffing-company-filter"><option value="">Все доступные компании</option></select>
+          <select id="staffing-status-filter"><option value="">Все статусы</option><option value="active">Активные</option><option value="closed">Закрытые</option></select>
+        </div>
         <div id="staffing-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
       </section>
       <div class="notice">Занятые ставки рассчитываются по активным, запланированным и приостановленным трудоустройствам. Уменьшить штат ниже занятого количества нельзя.</div>`;
@@ -868,6 +874,47 @@
       const items=options.positions.filter(x=>!x.company_id||x.company_id===companyId);
       fillSelect(document.getElementById("staffing-position"),items,"Выберите должность",selected);
     }
+    function renderStaffingRows(){
+      const search=String(document.getElementById("staffing-search").value||"").trim().toLocaleLowerCase("ru");
+      const companyId=document.getElementById("staffing-company-filter").value;
+      const status=document.getElementById("staffing-status-filter").value;
+      const filtered=rows.filter(x=>{
+        const haystack=[x.company_name,x.department_code,x.department_name,getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id),x.position_name].join(" ").toLocaleLowerCase("ru");
+        return (!search||haystack.includes(search))&&(!companyId||String(x.company_id)===companyId)&&(!status||x.status===status);
+      });
+      if(!filtered.length){
+        target.innerHTML='<p class="page-desc">'+(rows.length?'По заданным условиям штатные позиции не найдены.':'Штатных позиций пока нет. Добавьте первую позицию.')+'</p>';
+        return;
+      }
+      target.innerHTML=`<div class="table-wrap"><table class="users-table">
+        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Вложенность подразделений</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody>${filtered.map(x=>`<tr>
+          <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
+          <td>${escapeHtml(getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id))}</td><td>${escapeHtml(x.position_name||"—")}</td>
+          <td>${escapeHtml(x.approved_units)}</td><td>${escapeHtml(x.occupied_units)}</td><td><strong>${escapeHtml(x.vacant_units)}</strong></td>
+          <td>${x.reference_salary==null?"—":escapeHtml(Number(x.reference_salary).toLocaleString("ru-RU"))}</td>
+          <td>${x.status==="active"?"Активна":"Закрыта"}</td>
+          <td><button class="logout staffing-edit" data-id="${escapeHtml(x.id)}">Изменить</button></td>
+        </tr>`).join("")}</tbody></table></div>
+        <h3>История изменений</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Штатная позиция</th><th>Дата</th><th>Событие</th><th>Причина</th></tr></thead><tbody>
+        ${filtered.flatMap(x=>(x.history||[]).map(h=>`<tr><td>${escapeHtml(x.department_name+" · "+x.position_name)}</td><td>${escapeHtml(new Date(h.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(h.event_type)}</td><td>${escapeHtml(h.reason||"—")}</td></tr>`)).join("")||'<tr><td colspan="4">История пока пуста.</td></tr>'}
+        </tbody></table></div>`;
+      target.querySelectorAll(".staffing-edit").forEach(btn=>btn.addEventListener("click",()=>edit(rows.find(x=>x.id===btn.dataset.id))));
+    }
+    function renderStaffingMetrics(){
+      const active=rows.filter(x=>x.status==="active");
+      const sum=key=>active.reduce((total,x)=>total+(Number(x[key])||0),0);
+      const cards=[
+        ["Утверждено ставок",sum("approved_units")],
+        ["Занято ставок",sum("occupied_units")],
+        ["Свободно ставок",sum("vacant_units")],
+        ["Открытые штатные позиции",active.length]
+      ];
+      document.getElementById("staffing-metrics").innerHTML=cards.map(([label,value])=>`<article class="staffing-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(Number(value.toFixed?value.toFixed(2):value).toLocaleString("ru-RU"))}</strong></article>`).join("");
+    }
+    document.getElementById("staffing-search").addEventListener("input",renderStaffingRows);
+    document.getElementById("staffing-company-filter").addEventListener("change",renderStaffingRows);
+    document.getElementById("staffing-status-filter").addEventListener("change",renderStaffingRows);
     async function load(){
       document.getElementById("staffing-refresh").disabled=true;
       target.innerHTML='<p class="page-desc">Загрузка штатного расписания…</p>';
@@ -878,21 +925,10 @@
       options={companies:data.companies||[],organizational_units:data.organizational_units||[],positions:data.positions||[]};
       fillSelect(document.getElementById("staffing-company"),options.companies,"Выберите компанию");
       refreshDepartments();refreshPositions();
-      if(!rows.length){target.innerHTML='<p class="page-desc">Штатных позиций пока нет. Добавьте первую позицию.</p>';return;}
-      target.innerHTML=`<div class="table-wrap"><table class="users-table">
-        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Вложенность подразделений</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
-        <tbody>${rows.map(x=>`<tr>
-          <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
-          <td>${escapeHtml(getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id))}</td><td>${escapeHtml(x.position_name||"—")}</td>
-          <td>${escapeHtml(x.approved_units)}</td><td>${escapeHtml(x.occupied_units)}</td><td><strong>${escapeHtml(x.vacant_units)}</strong></td>
-          <td>${x.reference_salary==null?"—":escapeHtml(Number(x.reference_salary).toLocaleString("ru-RU"))}</td>
-          <td>${x.status==="active"?"Активна":"Закрыта"}</td>
-          <td><button class="logout staffing-edit" data-id="${escapeHtml(x.id)}">Изменить</button></td>
-        </tr>`).join("")}</tbody></table></div>
-        <h3>История изменений</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Штатная позиция</th><th>Дата</th><th>Событие</th><th>Причина</th></tr></thead><tbody>
-        ${rows.flatMap(x=>(x.history||[]).map(h=>`<tr><td>${escapeHtml(x.department_name+" · "+x.position_name)}</td><td>${escapeHtml(new Date(h.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(h.event_type)}</td><td>${escapeHtml(h.reason||"—")}</td></tr>`)).join("")||'<tr><td colspan="4">История пока пуста.</td></tr>'}
-        </tbody></table></div>`;
-      target.querySelectorAll(".staffing-edit").forEach(btn=>btn.addEventListener("click",()=>edit(rows.find(x=>x.id===btn.dataset.id))));
+      const companyFilter=document.getElementById("staffing-company-filter");
+      companyFilter.innerHTML='<option value="">Все доступные компании</option>'+options.companies.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'</option>').join("");
+      renderStaffingMetrics();
+      renderStaffingRows();
     }
     function edit(item=null){
       editingId=item?.id||null;
