@@ -775,8 +775,8 @@
         <h2 id="staffing-editor-title">Новая штатная позиция</h2>
         <form id="staffing-form" class="org-form">
           <div class="field"><label>Компания</label><select name="company_id" id="staffing-company" required></select></div>
-          <div class="field"><label>Отдел</label><select name="department_unit_id" id="staffing-department" required></select></div>
-          <div class="field"><label>Подразделение</label><select name="subdivision_unit_id" id="staffing-subdivision"><option value="">Не указано</option></select></div>
+          <div class="field"><label>Основное подразделение</label><select name="department_unit_id" id="staffing-department" required></select></div>
+          <div class="field"><label>Вложенное подразделение (необязательно)</label><select name="subdivision_unit_id" id="staffing-subdivision"><option value="">Не указано</option></select></div>
           <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select><button type="button" class="logout" id="staffing-add-position" style="margin-top:8px">Добавить должность в справочник</button></div>
           <div class="invite-panel" id="staffing-position-editor" hidden><h3>Новая должность</h3><div class="field"><label>Код должности</label><input id="staffing-position-code" maxlength="50"></div><div class="field"><label>Название должности</label><input id="staffing-position-name" maxlength="160"></div><button type="button" class="primary" id="staffing-position-create">Создать должность</button><div class="message" id="staffing-position-message"></div></div>
           <div class="field"><label>Количество штатных единиц</label><input name="approved_units" type="number" min="0.25" max="9999" step="0.25" required></div>
@@ -801,8 +801,8 @@
     }
     function refreshDepartments(selected=""){
       const companyId=document.getElementById("staffing-company").value;
-      const items=options.organizational_units.filter(x=>x.unit_type_code==="department"&&(!x.company_id||x.company_id===companyId));
-      fillSelect(document.getElementById("staffing-department"),items,"Выберите отдел",selected);
+      const items=options.organizational_units.filter(x=>x.status==="active"&&(!x.company_id||x.company_id===companyId));
+      fillSelect(document.getElementById("staffing-department"),items,"Выберите основное подразделение",selected);
       refreshSubdivisions();
     }
     function refreshSubdivisions(selected=""){
@@ -827,7 +827,7 @@
       refreshDepartments();refreshPositions();
       if(!rows.length){target.innerHTML='<p class="page-desc">Штатных позиций пока нет. Добавьте первую позицию.</p>';return;}
       target.innerHTML=`<div class="table-wrap"><table class="users-table">
-        <thead><tr><th>Компания</th><th>Код отдела</th><th>Название отдела</th><th>Подразделение</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
+        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Подразделение</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>${rows.map(x=>`<tr>
           <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
           <td>${escapeHtml(x.subdivision_name||"—")}</td><td>${escapeHtml(x.position_name||"—")}</td>
