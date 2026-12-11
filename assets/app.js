@@ -776,7 +776,7 @@
         <form id="staffing-form" class="org-form">
           <div class="field"><label>Компания</label><select name="company_id" id="staffing-company" required></select></div>
           <div class="field"><label>Основное подразделение</label><select name="department_unit_id" id="staffing-department" required></select></div>
-          <div class="field"><label>Вложенные подразделения (необязательно)</label><div id="staffing-hierarchy-levels"></div><input type="hidden" name="subdivision_unit_id" id="staffing-subdivision" value=""></div>
+          <div class="field"><label>Вложенные подразделения (необязательно)</label><div id="staffing-hierarchy-levels"></div><div id="staffing-hierarchy-selection" class="page-desc" aria-live="polite">Вложенное подразделение не выбрано</div><input type="hidden" name="subdivision_unit_id" id="staffing-subdivision" value=""></div>
           <div class="field"><label>Должность</label><select name="position_id" id="staffing-position" required></select><button type="button" class="logout" id="staffing-add-position" style="margin-top:8px">Добавить должность в справочник</button></div>
           <div class="invite-panel" id="staffing-position-editor" hidden><h3>Новая должность</h3><div class="field"><label>Код должности</label><input id="staffing-position-code" maxlength="50"></div><div class="field"><label>Название должности</label><input id="staffing-position-name" maxlength="160"></div><button type="button" class="primary" id="staffing-position-create">Создать должность</button><div class="message" id="staffing-position-message"></div></div>
           <div class="field"><label>Количество штатных единиц</label><input name="approved_units" type="number" min="0.25" max="9999" step="0.25" required></div>
@@ -823,12 +823,21 @@
     function refreshSubdivisions(selected=""){
       const container=document.getElementById("staffing-hierarchy-levels");
       const hidden=document.getElementById("staffing-subdivision");
+      const summary=document.getElementById("staffing-hierarchy-selection");
       const rootId=String(document.getElementById("staffing-department").value||"");
       const companyId=String(document.getElementById("staffing-company").value||"");
       container.innerHTML="";hidden.value="";
-      if(!rootId)return;
+      function syncSelection(){
+        const selectedUnits=Array.from(container.querySelectorAll("select"))
+          .map(select=>String(select.value||"")).filter(Boolean);
+        const leafId=selectedUnits.length?selectedUnits[selectedUnits.length-1]:"";
+        hidden.value=leafId;
+        const names=selectedUnits.map(id=>options.organizational_units.find(x=>String(x.id)===id)?.name||"").filter(Boolean);
+        summary.textContent=names.length?"Выбрано: "+names.join(" → "):"Вложенное подразделение не выбрано";
+      }
+      if(!rootId){summary.textContent="Вложенное подразделение не выбрано";return;}
       const selectedPath=getUnitPath(rootId,String(selected||""));
-      function appendLevel(parentId,path,level,selectedAncestor){
+      function appendLevel(parentId,path,level){
         const children=options.organizational_units.filter(x=>
           String(x.parent_unit_id||"")===String(parentId)&&(!x.company_id||String(x.company_id)===companyId)
         );
@@ -841,19 +850,18 @@
         const selectedId=String(path[level]||"");
         if(selectedId&&children.some(x=>String(x.id)===selectedId))select.value=selectedId;
         container.appendChild(select);
-        if(select.value){
-          hidden.value=select.value;
-          appendLevel(select.value,path,level+1,select.value);
-        }
         select.addEventListener("change",()=>{
           const selects=Array.from(container.querySelectorAll("select"));
           const index=selects.indexOf(select);
           selects.slice(index+1).forEach(node=>node.remove());
-          hidden.value=String(select.value||selectedAncestor||"");
-          if(select.value)appendLevel(String(select.value),[],0,String(select.value));
+          syncSelection();
+          if(select.value)appendLevel(String(select.value),[],0);
+          syncSelection();
         });
+        if(select.value)appendLevel(select.value,path,level+1);
       }
-      appendLevel(rootId,selectedPath,0,"");
+      appendLevel(rootId,selectedPath,0);
+      syncSelection();
     }
     function refreshPositions(selected=""){
       const companyId=document.getElementById("staffing-company").value;
