@@ -801,7 +801,7 @@
     }
     function refreshDepartments(selected=""){
       const companyId=document.getElementById("staffing-company").value;
-      const items=options.organizational_units.filter(x=>x.status==="active"&&(!x.company_id||x.company_id===companyId));
+      const items=options.organizational_units.filter(x=>!x.company_id||x.company_id===companyId);
       fillSelect(document.getElementById("staffing-department"),items,"Выберите основное подразделение",selected);
       refreshSubdivisions();
     }
