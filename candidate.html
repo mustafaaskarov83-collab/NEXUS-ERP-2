@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uk">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101827">
-  <title>Заявка на работу · NEXUS</title>
+  <title>Заява про працевлаштування · NEXUS</title>
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/candidate.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -18,41 +18,64 @@
         <div><h1>NEXUS GROUP</h1><p>Портал кандидата</p></div>
       </div>
       <div class="candidate-test-warning">
-        <strong>Тестовый режим.</strong> Используйте только вымышленные данные и тестовые файлы.
-        Не загружайте реальные паспорта, удостоверения личности или другие личные документы.
+        <strong>Тестовий режим.</strong> Використовуйте лише вигадані дані та тестові файли.
+        Не завантажуйте справжні паспорти, посвідчення особи чи інші персональні документи.
       </div>
       <section id="candidate-submit-view">
-        <h2>Заявка на работу</h2>
-        <p class="sub">Заполните анкету. После отправки вы получите индивидуальную ссылку для проверки статуса заявки.</p>
+        <h2>Заявка кандидата</h2>
+        <p class="sub">Ознайомтеся зі зразком заяви та переліком документів. Заповніть анкету й додайте підписану заяву та наявні документи.</p>
+        <section class="candidate-docs-panel" aria-labelledby="candidate-docs-title">
+          <h3 id="candidate-docs-title">1. Зразок заяви про прийняття на роботу</h3>
+          <p>Завантажте зразок, заповніть його українською мовою, підпишіть і додайте скан або чітке фото до заявки.</p>
+          <div class="candidate-template-preview">
+            <p class="template-to">Керівнику ______________________________</p>
+            <p>від ____________________________________</p>
+            <p class="template-center"><strong>ЗАЯВА</strong></p>
+            <p>Прошу прийняти мене на роботу до ______________________________ на посаду ______________________________ з «___» ____________ 20___ року.</p>
+            <p>З умовами праці та посадовими обов’язками ознайомлений(а).</p>
+            <p class="template-sign">«___» ____________ 20___ року&nbsp;&nbsp;&nbsp;&nbsp; Підпис: ______________</p>
+          </div>
+          <div class="candidate-template-actions"><button class="secondary" id="download-candidate-template" type="button">Завантажити зразок заяви</button><button class="logout" id="print-candidate-template" type="button">Друкувати / зберегти PDF</button></div>
+          <h3>2. Які документи підготувати</h3>
+          <ul class="candidate-doc-list">
+            <li><strong>Заява про прийняття на роботу</strong> — заповнена та підписана.</li>
+            <li><strong>Документ, що посвідчує особу</strong> — копія або скан, якщо його запитує роботодавець на відповідному етапі оформлення.</li>
+            <li><strong>РНОКПП</strong> — копія документа про реєстраційний номер облікової картки платника податків, якщо застосовується.</li>
+            <li><strong>Документи про освіту або кваліфікацію</strong> — якщо вони потрібні для обраної посади.</li>
+            <li><strong>Документи про досвід роботи / стаж</strong> — за наявності та якщо потрібні для посади.</li>
+            <li><strong>Інші документи</strong> — лише якщо їх окремо попросить відділ кадрів відповідно до посади та законодавства.</li>
+          </ul>
+          <p class="candidate-doc-note">Перелік попередній: точний комплект залежить від посади та вимог законодавства. Не надсилайте зайвих або чутливих документів через тестову форму.</p>
+        </section>
         <form id="candidate-form">
           <div class="candidate-grid">
-            <div class="field"><label for="family-name">Фамилия *</label><input id="family-name" name="family_name" maxlength="160" autocomplete="family-name" required></div>
-            <div class="field"><label for="given-name">Имя *</label><input id="given-name" name="given_name" maxlength="160" autocomplete="given-name" required></div>
-            <div class="field"><label for="middle-name">Отчество</label><input id="middle-name" name="middle_name" maxlength="160"></div>
-            <div class="field"><label for="contact-email">Электронная почта *</label><input id="contact-email" name="contact_email" type="email" maxlength="254" autocomplete="email" required></div>
+            <div class="field"><label for="family-name">Прізвище *</label><input id="family-name" name="family_name" maxlength="160" autocomplete="family-name" required></div>
+            <div class="field"><label for="given-name">Ім’я *</label><input id="given-name" name="given_name" maxlength="160" autocomplete="given-name" required></div>
+            <div class="field"><label for="middle-name">По батькові</label><input id="middle-name" name="middle_name" maxlength="160"></div>
+            <div class="field"><label for="contact-email">Електронна пошта *</label><input id="contact-email" name="contact_email" type="email" maxlength="254" autocomplete="email" required></div>
             <div class="field"><label for="contact-phone">Телефон</label><input id="contact-phone" name="contact_phone" type="tel" maxlength="64" autocomplete="tel"></div>
-            <div class="field"><label for="desired-position">На какую должность претендуете?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
+            <div class="field"><label for="desired-position">На яку посаду претендуєте?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
           </div>
-          <div class="field"><label for="message">Краткая информация о себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
+          <div class="field"><label for="message">Коротко про себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
           <div class="field">
-            <label for="candidate-files">Резюме или тестовые документы (PDF, JPG, PNG; до 2 МБ каждый, максимум 3 файла)</label>
+            <label for="candidate-files">Підписана заява та документи (PDF, JPG, PNG; до 2 МБ кожен, максимум 6 файлів)</label>
             <input id="candidate-files" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple>
-            <small class="candidate-hint">На этом этапе прикрепляйте только тестовые файлы, не содержащие персональных данных.</small>
+            <small class="candidate-hint">Додайте підписану заяву та документи, які маєте. Для тестування використовуйте лише вигадані дані й тестові файли.</small>
           </div>
           <div class="candidate-honeypot" aria-hidden="true"><label>Не заполняйте это поле<input name="website" tabindex="-1" autocomplete="off"></label></div>
-          <label class="candidate-consent"><input id="consent" type="checkbox" required><span>Я подтверждаю согласие на обработку данных, указанных в этой тестовой заявке, для проверки работы портала.</span></label>
-          <button class="primary" id="candidate-submit" type="submit">Отправить заявку</button>
+          <label class="candidate-consent"><input id="consent" type="checkbox" required><span>Підтверджую згоду на обробку даних, зазначених у цій тестовій заявці, з метою перевірки роботи порталу.</span></label>
+          <button class="primary" id="candidate-submit" type="submit">Надіслати заявку</button>
           <div class="message" id="candidate-message" role="status"></div>
         </form>
         <div id="candidate-success" class="candidate-success" hidden></div>
       </section>
       <section id="candidate-status-view" hidden>
         <h2>Статус заявки</h2>
-        <p class="sub">Доступ к статусу защищён вашей индивидуальной ссылкой.</p>
+        <p class="sub">Доступ до статусу захищено вашим індивідуальним посиланням.</p>
         <div id="candidate-status-result" class="candidate-status-result">Проверяем заявку…</div>
-        <button class="logout" id="candidate-refresh" type="button">Обновить статус</button>
+        <button class="logout" id="candidate-refresh" type="button">Оновити статус</button>
       </section>
-      <footer class="candidate-footer"><a href="./">Вернуться на страницу входа NEXUS</a></footer>
+      <footer class="candidate-footer"><a href="./">Повернутися на сторінку входу NEXUS</a></footer>
     </section>
   </main>
   <script src="config.js"></script>
