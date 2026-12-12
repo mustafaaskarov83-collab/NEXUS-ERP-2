@@ -30,6 +30,20 @@
   }
   $("download-candidate-template")?.addEventListener("click", downloadTemplate);
   $("print-candidate-template")?.addEventListener("click", printTemplate);
+
+  const documentInputs = Array.from(document.querySelectorAll(".candidate-document-input"));
+  const documentNames = {
+    resume: "Резюме",
+    signed_application: "Підписана заява",
+    identity_document: "Документ, що посвідчує особу",
+    tax_number: "РНОКПП",
+    education: "Документи про освіту",
+    work_experience: "Документи про досвід роботи"
+  };
+  documentInputs.forEach(input => input.addEventListener("change", () => {
+    const label = document.querySelector('[data-file-label="' + input.dataset.documentType + '"]');
+    if (label) label.textContent = input.files?.[0]?.name || "Файл не вибрано";
+  }));
   if (!client) {
     message.textContent = "Портал тимчасово недоступний: не налаштовано підключення.";
     submit.disabled = true;
@@ -65,15 +79,23 @@
     event.preventDefault();
     message.textContent = "";
     success.hidden = true;
-    const files = Array.from($("candidate-files").files || []);
-    if (files.length > 6) { message.textContent = "Можна додати не більше шести файлів."; return; }
-    for (const file of files) {
-      if (file.size > 2 * 1024 * 1024) { message.textContent = "Розмір кожного файлу не повинен перевищувати 2 МБ."; return; }
-      if (!["application/pdf","image/jpeg","image/png"].includes(file.type)) { message.textContent = "Дозволені лише PDF, JPG та PNG."; return; }
+    const selectedDocuments = documentInputs
+      .filter(input => input.files && input.files.length)
+      .map(input => ({ document_type: input.dataset.documentType, file: input.files[0] }));
+    const selectedTypes = new Set(selectedDocuments.map(item => item.document_type));
+    if (!selectedTypes.has("resume") || !selectedTypes.has("signed_application")) {
+      message.textContent = "Додайте обидва обов’язкові документи: резюме та підписану заяву.";
+      document.querySelector(".candidate-docs-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
     }
-    const filePayload = await Promise.all(files.map(file => new Promise((resolve,reject) => {
+    if (selectedDocuments.length > 6) { message.textContent = "Можна додати не більше шести файлів."; return; }
+    for (const item of selectedDocuments) {
+      if (item.file.size > 2 * 1024 * 1024) { message.textContent = "Розмір кожного файлу не повинен перевищувати 2 МБ."; return; }
+      if (!["application/pdf","image/jpeg","image/png"].includes(item.file.type)) { message.textContent = "Дозволені лише PDF, JPG та PNG."; return; }
+    }
+    const filePayload = await Promise.all(selectedDocuments.map(({document_type,file}) => new Promise((resolve,reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve({ file_name:file.name, mime_type:file.type, data_base64:String(reader.result).split(",")[1] || "" });
+      reader.onload = () => resolve({ document_type, file_name:file.name, mime_type:file.type, data_base64:String(reader.result).split(",")[1] || "" });
       reader.onerror = reject;
       reader.readAsDataURL(file);
     })));
