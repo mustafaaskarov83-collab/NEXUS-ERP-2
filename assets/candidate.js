@@ -31,7 +31,7 @@
   $("download-candidate-template")?.addEventListener("click", downloadTemplate);
   $("print-candidate-template")?.addEventListener("click", printTemplate);
   if (!client) {
-    message.textContent = "Портал временно недоступен: не настроено подключение.";
+    message.textContent = "Портал тимчасово недоступний: не налаштовано підключення.";
     submit.disabled = true;
     return;
   }
@@ -40,15 +40,15 @@
     $("candidate-submit-view").hidden = true;
     $("candidate-status-view").hidden = false;
     const target = $("candidate-status-result");
-    target.textContent = "Проверяем статус…";
+    target.textContent = "Перевіряємо статус…";
     const { data, error } = await client.functions.invoke("candidate-portal", { body: { action: "status", access_token: accessToken } });
     if (error || !data?.success) {
       target.className = "candidate-status-result rejected";
-      target.textContent = data?.error || "Не удалось проверить заявку. Используйте полную индивидуальную ссылку.";
+      target.textContent = data?.error || "Не вдалося перевірити заявку. Скористайтеся повним індивідуальним посиланням.";
       return;
     }
     const app = data.application;
-    const status = statuses[app.status] || ["Статус обновляется", "Пожалуйста, проверьте позже."];
+    const status = statuses[app.status] || ["Статус оновлюється", "Будь ласка, перевірте пізніше."];
     target.className = "candidate-status-result" + (app.status === "rejected" ? " rejected" : app.status === "submitted" ? " pending" : "");
     target.innerHTML = "<strong>" + status[0] + "</strong><div>Номер заявки: " + escapeHtml(app.application_number) + "</div><div>" + escapeHtml(app.public_status_message || status[1]) + "</div><small>Последнее обновление: " + escapeHtml(new Date(app.updated_at).toLocaleString("ru-RU")) + "</small>";
   }
@@ -68,8 +68,8 @@
     const files = Array.from($("candidate-files").files || []);
     if (files.length > 6) { message.textContent = "Можна додати не більше шести файлів."; return; }
     for (const file of files) {
-      if (file.size > 2 * 1024 * 1024) { message.textContent = "Каждый файл должен быть не больше 2 МБ."; return; }
-      if (!["application/pdf","image/jpeg","image/png"].includes(file.type)) { message.textContent = "Разрешены только PDF, JPG и PNG."; return; }
+      if (file.size > 2 * 1024 * 1024) { message.textContent = "Розмір кожного файлу не повинен перевищувати 2 МБ."; return; }
+      if (!["application/pdf","image/jpeg","image/png"].includes(file.type)) { message.textContent = "Дозволені лише PDF, JPG та PNG."; return; }
     }
     const filePayload = await Promise.all(files.map(file => new Promise((resolve,reject) => {
       const reader = new FileReader();
@@ -92,21 +92,21 @@
       files:filePayload
     };
     submit.disabled = true;
-    submit.textContent = "Отправка…";
+    submit.textContent = "Надсилання…";
     try {
       const { data: result, error } = await client.functions.invoke("candidate-portal", { body });
-      if (error || !result?.success) throw new Error(result?.error || "Не удалось отправить заявку.");
+      if (error || !result?.success) throw new Error(result?.error || "Не вдалося надіслати заявку.");
       const link = location.origin + location.pathname + "#access=" + encodeURIComponent(result.access_token);
       history.replaceState({}, "", link);
       form.hidden = true;
       success.hidden = false;
       success.innerHTML = "<strong>Заявка принята.</strong><p>Номер заявки: <b>" + escapeHtml(result.application_number) + "</b></p><p>Сохраните индивидуальную ссылку. Она понадобится для повторной проверки статуса, а восстановить её без подтверждения электронной почты пока нельзя.</p><p><a href=\"" + link + "\">Открыть статус заявки</a></p><button type=\"button\" class=\"logout\" id=\"copy-candidate-link\">Скопировать индивидуальную ссылку</button>" + (result.upload_warning ? "<p>Внимание: не все вложения удалось загрузить. Сообщите об этом HR при тестировании.</p>" : "");
       $("copy-candidate-link").addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(link); $("copy-candidate-link").textContent = "Ссылка скопирована"; }
-        catch { $("copy-candidate-link").textContent = "Скопируйте ссылку из адресной строки"; }
+        try { await navigator.clipboard.writeText(link); $("copy-candidate-link").textContent = "Посилання скопійовано"; }
+        catch { $("copy-candidate-link").textContent = "Скопіюйте посилання з адресного рядка"; }
       });
     } catch (error) {
-      message.textContent = error.message || "Ошибка отправки.";
+      message.textContent = error.message || "Помилка надсилання.";
       submit.disabled = false;
       submit.textContent = "Отправить заявку";
     }
