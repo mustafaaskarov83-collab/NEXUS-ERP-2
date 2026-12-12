@@ -26,3 +26,10 @@
 .candidate-template-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
 .candidate-doc-note{padding:9px 11px;border-left:3px solid #8b6c32;background:#8b6c321c;color:#d8c99e;font-size:11px;line-height:1.5;margin:12px 0 0}
 @media(max-width:620px){.candidate-doc-item summary{gap:7px;flex-wrap:wrap}.candidate-doc-required{margin-left:32px}.candidate-doc-detail{padding-left:14px}.candidate-template-actions{flex-direction:column}.candidate-template-actions button{width:100%}}
+
+.candidate-doc-detail{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.candidate-file-button{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #526b91;border-radius:8px;background:#1b2c43;color:#e8f0ff;font-size:12px;font-weight:600;cursor:pointer}
+.candidate-file-button:hover{border-color:#9bb4ff;background:#243b59}
+.candidate-file-button input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.candidate-selected-file{display:block;max-width:100%;font-size:11px;color:#9fe0c7;overflow-wrap:anywhere}
+.candidate-docs-panel{margin-top:22px}
