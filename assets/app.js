@@ -441,7 +441,7 @@
       html+='<p class="page-desc">Пустой отдел или должность допустимы: такие строки пополняют соответствующий справочник. Штатные ставки и карточки сотрудников не создаются.</p>';
       html+='<div class="table-wrap"><table class="users-table"><thead><tr><th>Строка Excel</th><th>Отдел</th><th>Должность</th><th>Код отдела</th><th>Проект</th><th>Регион</th><th>Город</th></tr></thead><tbody>';
       rows.slice(0,20).forEach(r=>{html+='<tr><td>'+r.source_row_number+'</td><td>'+escapeHtml(r.department||"—")+'</td><td>'+escapeHtml(r.position||"—")+'</td><td>'+escapeHtml(r.turkish_department_code||"—")+'</td><td>'+escapeHtml(r.project_name||"—")+'</td><td>'+escapeHtml(r.region||"—")+'</td><td>'+escapeHtml(r.city||"—")+'</td></tr>';});
-      html+='</tbody></table></div><p class="page-desc">Показаны первые '+Math.min(20,rows.length)+' строк. Все '+rows.length+' строк будут обработаны; повторяющиеся строки сохраняются.</p>';
+      html+='</tbody></table></div><p class="page-desc">Показаны первые '+Math.min(20,rows.length)+' строк. Пустые ячейки допустимы. Полностью одинаковые сочетания объединяются, разные аналитические значения сохраняются отдельно.</p>';
       importPreview.innerHTML=html;
       importCommit.disabled=!rows.length||!importCompany.value;
     }
@@ -473,7 +473,7 @@
           project_name:map.project_name===undefined?"":String(cells[map.project_name]??"").trim(),
           region:map.region===undefined?"":String(cells[map.region]??"").trim(),
           city:map.city===undefined?"":String(cells[map.city]??"").trim()
-        })).filter(r=>r.position||r.department||r.turkish_department_code||r.project_name||r.region||r.city);
+        })).filter(r=>(r.position||r.department||r.turkish_department_code||r.project_name||r.region||r.city)&&!(["отдел","відділ"].includes(r.department.toLowerCase())&&["должность","посада"].includes(r.position.toLowerCase())));
         const digest=await crypto.subtle.digest("SHA-256",bytes);
         importHash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
         if(!importRows.length)throw new Error("В файле нет строк с данными.");
