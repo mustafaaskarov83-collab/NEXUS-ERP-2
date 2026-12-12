@@ -6,6 +6,19 @@
   let renderSequence = 0;
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  async function getFunctionFailureMessage(error, data, fallback) {
+    let payload = data && typeof data === "object" ? data : null;
+    if ((!payload || !payload.error) && error?.context?.clone) {
+      try { payload = await error.context.clone().json(); } catch { /* response body may not be JSON */ }
+    }
+    const reason = payload?.error || payload?.message || error?.message || fallback;
+    const code = payload?.error_code || (error?.context?.status ? "HTTP " + error.context.status : "");
+    const technical = payload?.technical_reason;
+    return "Не удалось сохранить. Причина: " + String(reason).slice(0, 700)
+      + (code ? " [" + String(code).slice(0, 80) + "]" : "")
+      + (technical && technical !== reason ? "\nТехническая информация: " + String(technical).slice(0, 500) : "");
+  }
   function renderLogin(message = "") {
     root.innerHTML = `
       <main class="auth-wrap"><section class="auth-card">
@@ -1118,7 +1131,7 @@
         }
       });
       if (error || !data?.success) {
-        message.textContent = data?.error || "Не удалось сохранить карточку. Проверьте введённые данные.";
+        message.textContent = await getFunctionFailureMessage(error, data, "Не удалось сохранить карточку сотрудника.");
         button.disabled = false;
         button.textContent = "Сохранить сотрудника";
         return;
