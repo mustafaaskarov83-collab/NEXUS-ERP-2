@@ -1111,7 +1111,11 @@
       button.textContent = "Сохранение…";
       message.textContent = "";
       const { data, error } = await client.functions.invoke("hr-create-employee", {
-        body: { tenant_id: tenant.id, ...payload }
+        body: {
+          tenant_id: tenant.id,
+          candidate_application_id: candidatePrefillActive ? candidatePrefill.application.id : null,
+          ...payload
+        }
       });
       if (error || !data?.success) {
         message.textContent = data?.error || "Не удалось сохранить карточку. Проверьте введённые данные.";
@@ -1119,26 +1123,11 @@
         button.textContent = "Сохранить сотрудника";
         return;
       }
-      let militaryTransferMessage = "";
-      const candidateMilitary = candidatePrefillActive ? candidatePrefill?.militaryData : null;
-      if (candidateMilitary && data.employee_id &&
-          candidateMilitary.registration_category && candidateMilitary.registration_status) {
-        const { data: militarySaved, error: militaryError } = await client.functions.invoke("hr-employee-card", {
-          body: {
-            action: "military_save_profile",
-            tenant_id: tenant.id,
-            employee_id: data.employee_id,
-            profile: {
-              registration_category: candidateMilitary.registration_category,
-              registration_status: candidateMilitary.registration_status
-            },
-            reason: "Первичный перенос сведений из заявки кандидата " + (candidatePrefill.application?.application_number || "")
-          }
-        });
-        militaryTransferMessage = militaryError || !militarySaved?.success
-          ? " Воинские сведения не перенесены автоматически — внесите их в карточке вручную."
-          : " Предварительные сведения воинского учёта перенесены; документ и юридическую проверку нужно оформить отдельно.";
-      }
+      const militaryTransferMessage = candidatePrefillActive
+        ? (data.military_profile_transferred
+          ? " Предварительные сведения воинского учёта перенесены; документ и юридическую проверку нужно оформить отдельно."
+          : " Карточка создана, но у вашей учётной записи нет права переноса воинских сведений. Их должен внести уполномоченный сотрудник.")
+        : "";
       editor.hidden = true;
       hrForm.reset();
       button.disabled = false;
@@ -1181,7 +1170,8 @@
       if(!applications.length){list.innerHTML='<p class="page-desc">Пока нет заявок. Новые заявки с портала появятся здесь.</p>';return;}
       list.innerHTML='<div class="table-wrap"><table class="users-table"><thead><tr><th>Номер</th><th>Кандидат</th><th>Желаемая должность</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>'+applications.map(a=>{
         const full=[a.family_name,a.given_name,a.middle_name].filter(Boolean).join(" ");
-        return '<tr><td>'+escapeHtml(a.application_number)+'</td><td>'+escapeHtml(full)+'<br><small>'+escapeHtml(a.contact_email)+'</small></td><td>'+escapeHtml(a.desired_position||"—")+'</td><td>'+escapeHtml(labels[a.status]||a.status)+'</td><td>'+escapeHtml(new Date(a.submitted_at).toLocaleDateString("ru-RU"))+'</td><td><button class="logout candidate-open" data-id="'+escapeHtml(a.id)+'">Открыть</button></td></tr>';
+        const visibleStatus=a.linked_employee_id?"Оформлен · сотрудник создан":(labels[a.status]||a.status);
+        return '<tr><td>'+escapeHtml(a.application_number)+'</td><td>'+escapeHtml(full)+'<br><small>'+escapeHtml(a.contact_email)+'</small></td><td>'+escapeHtml(a.desired_position||"—")+'</td><td>'+escapeHtml(visibleStatus)+'</td><td>'+escapeHtml(new Date(a.submitted_at).toLocaleDateString("ru-RU"))+'</td><td><button class="logout candidate-open" data-id="'+escapeHtml(a.id)+'">Открыть</button></td></tr>';
       }).join("")+'</tbody></table></div>';
       list.querySelectorAll(".candidate-open").forEach(button=>button.addEventListener("click",()=>openCandidate(button.dataset.id)));
     }
@@ -1219,7 +1209,7 @@
           ${militaryData.files?.length?'<ul>'+militaryData.files.map(file=>'<li><strong>Военно-учётный документ</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Кандидат не приложил предварительный документ.</p>'}
           <p class="page-desc">Предварительная копия не подтверждает соответствие требованиям на дату трудоустройства. Перед оформлением требуется отдельная актуальная проверка документа.</p>
         `}
-        ${a.status === "approved" ? '<div class="org-actions"><button class="primary" type="button" id="candidate-start-onboarding">Перейти к оформлению сотрудника</button></div><p class="page-desc">Данные анкеты будут перенесены в форму. Создание карточки потребует отдельного подтверждения.</p>' : ''}
+        ${a.linked_employee_id ? '<div class="notice">Заявка уже связана с созданной карточкой сотрудника. Повторное оформление заблокировано.</div>' : a.status === "approved" ? '<div class="org-actions"><button class="primary" type="button" id="candidate-start-onboarding">Перейти к оформлению сотрудника</button></div><p class="page-desc">Данные анкеты будут перенесены в форму. Создание карточки потребует отдельного подтверждения.</p>' : ''}
         <h3>Рассмотрение заявки</h3>
         <form id="candidate-review-form" class="org-form">
           <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
