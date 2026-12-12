@@ -34,6 +34,18 @@
             <div class="field"><label for="desired-position">На яку посаду претендуєте?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
           </div>
           <div class="field"><label for="message">Коротко про себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
+        <section class="candidate-docs-panel" aria-label="Відомості військового обліку">
+          <h3>Відомості військового обліку</h3>
+          <p class="candidate-docs-intro">Заповнюйте лише за відомостями у власному документі. Якщо не впевнені — оберіть «Потребує уточнення». Надання цих відомостей на етапі заявки не замінює перевірку перед працевлаштуванням.</p>
+          <div class="candidate-grid">
+            <div class="field"><label for="military-category">Категорія військового обліку</label><select id="military-category" name="military_registration_category"><option value="unknown">Не вказано</option><option value="conscript">Призовник</option><option value="liable">Військовозобов’язаний</option><option value="reservist">Резервіст</option><option value="excluded">Виключений з військового обліку</option><option value="not_applicable">Не застосовується</option><option value="needs_clarification">Потребує уточнення</option></select></div>
+            <div class="field"><label for="military-status">Стан перебування на обліку</label><select id="military-status" name="military_registration_status"><option value="unknown">Не вказано</option><option value="registered">Перебуває на обліку</option><option value="removed">Знятий з обліку</option><option value="excluded">Виключений з обліку</option><option value="not_registered">Не перебуває на обліку</option><option value="needs_clarification">Потребує уточнення</option></select></div>
+          </div>
+          <div class="candidate-doc-detail">
+            <p>За бажанням можна додати попередню копію військово-облікового документа. Для тестування використовуйте лише вигаданий файл. Перед фактичним працевлаштуванням HR має окремо перевірити актуальний документ, сформований у межах установленого 72-годинного строку.</p>
+            <label class="candidate-file-button">＋ Додати тестовий файл<input class="candidate-document-input" type="file" data-document-type="military_registration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="military_registration">Файл не вибрано</span>
+          </div>
+        </section>
         <section class="candidate-docs-panel" aria-label="Документи для працевлаштування">
           <h3>Документи, які потрібно підготувати</h3>
           <p class="candidate-docs-intro">Розкрийте потрібний пункт і додайте відповідний файл. Резюме та підписана заява обов’язкові.</p>
