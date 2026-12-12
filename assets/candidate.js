@@ -88,7 +88,7 @@
       document.querySelector(".candidate-docs-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (selectedDocuments.length > 6) { message.textContent = "Можна додати не більше шести файлів."; return; }
+    if (selectedDocuments.length > 7) { message.textContent = "Можна додати не більше семи файлів."; return; }
     for (const item of selectedDocuments) {
       if (item.file.size > 2 * 1024 * 1024) { message.textContent = "Розмір кожного файлу не повинен перевищувати 2 МБ."; return; }
       if (!["application/pdf","image/jpeg","image/png"].includes(item.file.type)) { message.textContent = "Дозволені лише PDF, JPG та PNG."; return; }
@@ -109,6 +109,8 @@
       contact_phone:data.get("contact_phone"),
       desired_position:data.get("desired_position"),
       message:data.get("message"),
+      military_registration_category:data.get("military_registration_category") || "unknown",
+      military_registration_status:data.get("military_registration_status") || "unknown",
       website:data.get("website"),
       consent:$("consent").checked,
       files:filePayload
