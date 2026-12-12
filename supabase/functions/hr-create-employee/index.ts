@@ -49,6 +49,9 @@ Deno.serve(async (req: Request) => {
   const startDate = dateField(body.start_date);
   const birthDate = dateField(body.birth_date);
   const documentDate = dateField(body.id_document_issue_date);
+  const hiringOrderDate = dateField(body.hiring_order_date);
+  const contractDate = dateField(body.employment_contract_date);
+  const contractEndDate = dateField(body.employment_contract_end_date);
   const employmentType = String(body.employment_type ?? "primary");
   const documentType = textField(body, "id_document_type", 40);
   const gender = textField(body, "gender", 20);
@@ -60,7 +63,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Укажите фамилию и имя сотрудника." }, 400);
   if (!startDate)
     return json({ error: "Укажите корректную дату начала работы." }, 400);
-  if (birthDate === false || documentDate === false)
+  if (birthDate === false || documentDate === false || hiringOrderDate === false || contractDate === false || contractEndDate === false)
     return json({ error: "Проверьте формат дат." }, 400);
   if (birthDate && birthDate > new Date().toISOString().slice(0, 10))
     return json({ error: "Дата рождения не может быть в будущем." }, 400);
@@ -75,7 +78,7 @@ Deno.serve(async (req: Request) => {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return json({ error: "Проверьте адрес электронной почты." }, 400);
 
-  const { data, error } = await admin.rpc("nexus_hr_create_employee_with_details", {
+  const { data, error } = await admin.rpc("nexus_hr_create_employee_onboarding", {
     p_tenant_id: tenantId,
     p_actor_user_id: authData.user.id,
     p_family_name: familyName,
@@ -98,6 +101,12 @@ Deno.serve(async (req: Request) => {
     p_actual_address: textField(body, "actual_address", 1000),
     p_gender: gender,
     p_notes: textField(body, "notes", 2000),
+    p_hiring_order_number: textField(body, "hiring_order_number", 100),
+    p_hiring_order_date: hiringOrderDate,
+    p_contract_number: textField(body, "employment_contract_number", 100),
+    p_contract_date: contractDate,
+    p_contract_end_date: contractEndDate,
+    p_work_schedule: textField(body, "work_schedule", 300),
   });
 
   if (error) {
