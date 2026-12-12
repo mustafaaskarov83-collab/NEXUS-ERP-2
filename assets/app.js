@@ -1071,7 +1071,7 @@
         </div>
         <h3>Информация о себе</h3><p>${escapeHtml(a.message||"Не указана")}</p>
         <h3>Вложения</h3>
-        ${filesError?'<p class="message">Не удалось загрузить список вложений.</p>':files.length?'<ul>'+files.map(file=>'<li><a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Файлы не приложены.</p>'}
+        ${filesError?'<p class="message">Не удалось загрузить список вложений.</p>':files.length?'<ul>'+files.map(file=>'<li><strong>'+escapeHtml(({resume:"Резюме",signed_application:"Підписана заява",identity_document:"Документ, що посвідчує особу",tax_number:"РНОКПП",education:"Освіта та кваліфікація",work_experience:"Досвід роботи",other:"Інший документ"}[file.document_type]||"Документ"))+'</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Файлы не приложены.</p>'}
         <h3>Рассмотрение заявки</h3>
         <form id="candidate-review-form" class="org-form">
           <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
