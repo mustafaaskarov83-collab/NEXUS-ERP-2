@@ -602,10 +602,95 @@
       });
       if(error || !data?.success) {
         cardPanel.innerHTML=`<h2>Карточка сотрудника</h2><p class="message">${escapeHtml(data?.error || "Нет доступа к карточке или не удалось загрузить данные.")}</p><button type="button" class="logout" id="hr-card-close">Закрыть</button>`;
-        document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
+        cardPanel.insertAdjacentHTML("beforeend", militaryHtml);
+      if (militaryAllowed) {
+        const profileForm=document.getElementById("hr-military-profile-form");
+        if(profileForm&&militaryData.can_manage) profileForm.addEventListener("submit",async event=>{
+          event.preventDefault();
+          const values=Object.fromEntries(new FormData(profileForm).entries()),reason=values.reason;delete values.reason;
+          for(const k of Object.keys(values))if(values[k]==="")values[k]=null;
+          const button=profileForm.querySelector('button[type="submit"]'),msg=document.getElementById("hr-military-profile-message");button.disabled=true;msg.textContent="Сохранение…";
+          const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_save_profile",tenant_id:tenant.id,employee_id:employeeId,profile:values,reason}});
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId);
+        });
+        cardPanel.querySelectorAll(".hr-military-check-form").forEach(form=>form.addEventListener("submit",async event=>{
+          event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());
+          for(const k of ["document_generated_at","checked_at"])values[k]=values[k]?new Date(values[k]).toISOString():null;
+          for(const k of Object.keys(values))if(values[k]==="")values[k]=null;
+          const button=form.querySelector('button[type="submit"]'),msg=form.querySelector(".hr-military-check-message");button.disabled=true;msg.textContent="Сохранение…";
+          const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_save_check",tenant_id:tenant.id,employee_id:employeeId,employment_id:form.dataset.employmentId,check:values,reason:"Проверка военно-учётного документа"}});
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId);
+        }));
+        const uploadForm=document.getElementById("hr-military-upload-form");
+        if(uploadForm)uploadForm.addEventListener("submit",async event=>{
+          event.preventDefault();const file=uploadForm.elements.file.files?.[0];if(!file)return;
+          const msg=document.getElementById("hr-military-upload-message"),button=uploadForm.querySelector('button[type="submit"]');
+          if(file.size>2*1024*1024){msg.textContent="Максимальный размер — 2 МБ.";return;}
+          if(!["application/pdf","image/jpeg","image/png"].includes(file.type)){msg.textContent="Разрешены PDF, JPG, PNG.";return;}
+          button.disabled=true;button.textContent="Загрузка…";
+          const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=reject;reader.readAsDataURL(file);});
+          const v=Object.fromEntries(new FormData(uploadForm).entries());
+          const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_upload_document",tenant_id:tenant.id,employee_id:employeeId,file_name:file.name,mime_type:file.type,data_base64:base64,document_kind:v.document_kind,document_form:v.document_form,employment_id:v.employment_id||null,document_generated_at:v.document_generated_at?new Date(v.document_generated_at).toISOString():null}});
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось загрузить.";button.disabled=false;button.textContent="Загрузить документ";return;}await openEmployeeCard(employeeId);
+        });
+      }
+      document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
         return;
       }
       const employee=data.employee, person=employee.person||{};
+      const militaryResponse=await client.functions.invoke("hr-employee-card",{body:{action:"military_get",tenant_id:tenant.id,employee_id:employeeId}});
+      const militaryAllowed=!militaryResponse.error&&militaryResponse.data?.success;
+      const militaryData=militaryAllowed?militaryResponse.data:null;
+      const militaryProfile=militaryData?.profile||{};
+      const militaryChecks=militaryData?.checks||[];
+      const militaryDocuments=militaryData?.documents||[];
+      const militaryHtml=!militaryAllowed
+        ? '<section class="invite-panel" style="margin-top:16px"><h3>Воинский учёт</h3><p class="page-desc">Раздел доступен только пользователям с отдельным правом просмотра.</p></section>'
+        : `<section class="invite-panel" style="margin-top:16px">
+          <h3>Воинский учёт</h3><p class="page-desc">Конфиденциальные сведения. Отсрочка и бронирование ведутся отдельно.</p>
+          <form id="hr-military-profile-form" class="org-form">
+            <h4>Общие сведения</h4>
+            <div class="field"><label>Категория</label><select name="registration_category">
+              <option value="unknown">Не указано</option><option value="conscript" ${militaryProfile.registration_category==="conscript"?"selected":""}>Призовник</option><option value="liable" ${militaryProfile.registration_category==="liable"?"selected":""}>Военнообязанный</option><option value="reservist" ${militaryProfile.registration_category==="reservist"?"selected":""}>Резервист</option><option value="excluded" ${militaryProfile.registration_category==="excluded"?"selected":""}>Исключён с учёта</option><option value="not_applicable" ${militaryProfile.registration_category==="not_applicable"?"selected":""}>Не применяется</option><option value="needs_clarification" ${militaryProfile.registration_category==="needs_clarification"?"selected":""}>Требует уточнения</option>
+            </select></div>
+            <div class="field"><label>Состояние учёта</label><select name="registration_status">
+              <option value="unknown">Не указано</option><option value="registered" ${militaryProfile.registration_status==="registered"?"selected":""}>Состоит на учёте</option><option value="removed" ${militaryProfile.registration_status==="removed"?"selected":""}>Снят с учёта</option><option value="excluded" ${militaryProfile.registration_status==="excluded"?"selected":""}>Исключён с учёта</option><option value="not_registered" ${militaryProfile.registration_status==="not_registered"?"selected":""}>Не состоит на учёте</option><option value="needs_clarification" ${militaryProfile.registration_status==="needs_clarification"?"selected":""}>Требует уточнения</option>
+            </select></div>
+            <div class="field"><label>Орган учёта</label><select name="registration_body"><option value="">Не указано</option><option value="tcc" ${militaryProfile.registration_body==="tcc"?"selected":""}>ТЦК и СП</option><option value="sbu" ${militaryProfile.registration_body==="sbu"?"selected":""}>СБУ</option><option value="intelligence" ${militaryProfile.registration_body==="intelligence"?"selected":""}>Орган разведки</option><option value="other" ${militaryProfile.registration_body==="other"?"selected":""}>Другое</option></select></div>
+            <h4>Отсрочка</h4><div class="field"><label>Статус</label><select name="deferment_status"><option value="unknown">Не указано</option><option value="none" ${militaryProfile.deferment_status==="none"?"selected":""}>Нет</option><option value="active" ${militaryProfile.deferment_status==="active"?"selected":""}>Действует</option><option value="expired" ${militaryProfile.deferment_status==="expired"?"selected":""}>Истекла</option></select></div>
+            <div class="field"><label>Действует до</label><input name="deferment_valid_until" type="date" value="${escapeHtml(militaryProfile.deferment_valid_until||"")}"></div>
+            <h4>Бронирование</h4><div class="field"><label>Статус</label><select name="reservation_status"><option value="unknown">Не указано</option><option value="none" ${militaryProfile.reservation_status==="none"?"selected":""}>Нет</option><option value="active" ${militaryProfile.reservation_status==="active"?"selected":""}>Действует</option><option value="expired" ${militaryProfile.reservation_status==="expired"?"selected":""}>Истекло</option></select></div>
+            <div class="field"><label>Действует до</label><input name="reservation_valid_until" type="date" value="${escapeHtml(militaryProfile.reservation_valid_until||"")}"></div>
+            <div class="field"><label>Примечание</label><textarea name="notes" rows="2" maxlength="500">${escapeHtml(militaryProfile.notes||"")}</textarea></div>
+            <div class="field"><label>Причина изменения</label><input name="reason" maxlength="500"></div>
+            <button class="primary" type="submit" ${militaryData.can_manage?"":"disabled"}>Сохранить сведения</button><div class="message" id="hr-military-profile-message"></div>
+          </form>
+          <h4>Проверка при трудоустройстве</h4>
+          ${(employee.employments||[]).map(em=>{
+            const c=militaryChecks.find(x=>x.employment_id===em.id)||{};
+            return `<form class="org-form hr-military-check-form" data-employment-id="${escapeHtml(em.id)}" style="border-top:1px solid #d8e0ea;padding-top:12px;margin-top:12px">
+              <strong>${escapeHtml(em.company_name||"Трудоустройство")} · ${escapeHtml(em.start_date||"")}</strong>
+              <div class="field"><label>Форма документа</label><select name="document_form"><option value="">Не указано</option><option value="electronic" ${c.document_form==="electronic"?"selected":""}>Электронный</option><option value="paper" ${c.document_form==="paper"?"selected":""}>Бумажный</option></select></div>
+              <div class="field"><label>Дата и время формирования</label><input name="document_generated_at" type="datetime-local" value="${c.document_generated_at?new Date(c.document_generated_at).toISOString().slice(0,16):""}"></div>
+              <div class="field"><label>Дата и время проверки</label><input name="checked_at" type="datetime-local" value="${c.checked_at?new Date(c.checked_at).toISOString().slice(0,16):""}"></div>
+              <div class="field"><label>Результат</label><select name="check_result"><option value="not_checked">Не проверено</option><option value="verified" ${c.check_result==="verified"?"selected":""}>Проверено</option><option value="discrepancy" ${c.check_result==="discrepancy"?"selected":""}>Есть расхождения</option><option value="needs_followup" ${c.check_result==="needs_followup"?"selected":""}>Нужно уточнение</option><option value="not_required" ${c.check_result==="not_required"?"selected":""}>Не требуется</option></select></div>
+              <div class="field"><label>Способ проверки</label><select name="check_method"><option value="">Не указано</option><option value="qr_scan" ${c.check_method==="qr_scan"?"selected":""}>Сканирование QR</option><option value="registry_check" ${c.check_method==="registry_check"?"selected":""}>Сверка с реестром</option><option value="paper_review" ${c.check_method==="paper_review"?"selected":""}>Проверка бумажного документа</option></select></div>
+              <div class="field"><label>Примечание</label><textarea name="notes" rows="2" maxlength="500">${escapeHtml(c.notes||"")}</textarea></div>
+              <p class="page-desc">${c.fresh_for_hire?"Документ попадает в 72-часовое окно.":"Свежесть документа для даты приёма не подтверждена."}</p>
+              <button class="primary" type="submit" ${militaryData.can_manage?"":"disabled"}>Сохранить проверку</button><div class="message hr-military-check-message"></div>
+            </form>`;
+          }).join("")||'<p class="page-desc">Нет трудоустройств.</p>'}
+          <h4>Документы</h4>
+          ${militaryDocuments.length?'<ul>'+militaryDocuments.map(d=>'<li>'+escapeHtml(d.file_name)+' · <a href="'+escapeHtml(d.url)+'" target="_blank" rel="noopener">Открыть</a></li>').join("")+'</ul>':'<p class="page-desc">Документы не загружены.</p>'}
+          ${militaryData.can_manage?`<form id="hr-military-upload-form" class="org-form">
+            <div class="field"><label>Тестовый файл (PDF/JPG/PNG, до 2 МБ)</label><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required></div>
+            <div class="field"><label>Вид</label><select name="document_kind"><option value="e_vod">Электронный ВОД</option><option value="paper_vod">Бумажный ВОД</option><option value="other">Другой</option></select></div>
+            <div class="field"><label>Форма</label><select name="document_form"><option value="electronic">Электронный</option><option value="paper">Бумажный</option></select></div>
+            <div class="field"><label>Дата и время формирования</label><input name="document_generated_at" type="datetime-local"></div>
+            <div class="field"><label>Трудоустройство</label><select name="employment_id"><option value="">Не привязывать</option>${(employee.employments||[]).map(em=>`<option value="${escapeHtml(em.id)}">${escapeHtml(em.company_name||"Компания")}</option>`).join("")}</select></div>
+            <button class="primary" type="submit">Загрузить документ</button><div class="message" id="hr-military-upload-message"></div>
+          </form>`:""}
+        </section>`;
       const inputHtml=personalFields.map(([key,label,type])=>{
         const value=person[key]??"";
         const id="hr-card-"+key;
