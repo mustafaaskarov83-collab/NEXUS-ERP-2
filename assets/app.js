@@ -429,6 +429,7 @@
   }
 
   async function renderHrEmployeesPage(user, context, candidatePrefill = null) {
+    let candidatePrefillActive = !!candidatePrefill?.application;
     const tenant = context.tenants[0];
     const content = document.querySelector(".content");
     if (!content) return;
@@ -1065,8 +1066,7 @@
         given_name: applicant.given_name,
         middle_name: applicant.middle_name,
         email: applicant.contact_email,
-        phone_primary: applicant.contact_phone,
-        notes: "Источник: заявка кандидата " + (applicant.application_number || "")
+        phone_primary: applicant.contact_phone
       })) {
         if (hrForm.elements[field] && value != null) hrForm.elements[field].value = value;
       }
@@ -1079,6 +1079,8 @@
       editor.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     document.getElementById("hr-add").addEventListener("click", () => {
+      candidatePrefillActive = false;
+      hrForm.querySelector(".notice")?.remove();
       hrForm.reset();
       refreshHiringStaffing();
       document.getElementById("hr-form-message").textContent = "";
@@ -1096,7 +1098,7 @@
       const button = document.getElementById("hr-save");
       const message = document.getElementById("hr-form-message");
       const payload = Object.fromEntries(new FormData(hrForm).entries());
-      if (candidatePrefill?.application?.application_number) {
+      if (candidatePrefillActive && candidatePrefill?.application?.application_number) {
         const sourceNote = "Источник: заявка кандидата " + candidatePrefill.application.application_number;
         payload.notes = [payload.notes, sourceNote].filter(Boolean).join("\n");
       }
@@ -1118,7 +1120,7 @@
         return;
       }
       let militaryTransferMessage = "";
-      const candidateMilitary = candidatePrefill?.militaryData;
+      const candidateMilitary = candidatePrefillActive ? candidatePrefill?.militaryData : null;
       if (candidateMilitary && data.employee_id &&
           candidateMilitary.registration_category && candidateMilitary.registration_status) {
         const { data: militarySaved, error: militaryError } = await client.functions.invoke("hr-employee-card", {
