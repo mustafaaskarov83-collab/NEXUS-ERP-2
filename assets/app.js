@@ -1142,8 +1142,13 @@
       if(!a)return;
       detail.hidden=false;
       detail.innerHTML='<h2>Заявка '+escapeHtml(a.application_number)+'</h2><p class="page-desc">Загружаем вложения…</p>';
-      const {data:filesData,error:filesError}=await client.functions.invoke("candidate-portal",{body:{action:"hr_files",tenant_id:tenant.id,application_id:id}});
+      const [{data:filesData,error:filesError},{data:militaryData,error:militaryError}]=await Promise.all([
+        client.functions.invoke("candidate-portal",{body:{action:"hr_files",tenant_id:tenant.id,application_id:id}}),
+        client.functions.invoke("candidate-portal",{body:{action:"hr_military_data",tenant_id:tenant.id,application_id:id}})
+      ]);
       const files=filesError?[]:(filesData?.files||[]);
+      const militaryCategoryLabels={conscript:"Призовник",liable:"Военнообязанный",reservist:"Резервист",excluded:"Исключён с учёта",not_applicable:"Не применяется",needs_clarification:"Требует уточнения",unknown:"Не указано"};
+      const militaryStatusLabels={registered:"Состоит на учёте",removed:"Снят с учёта",excluded:"Исключён с учёта",not_registered:"Не состоит на учёте",needs_clarification:"Требует уточнения",unknown:"Не указано"};
       detail.innerHTML=`
         <h2>Заявка ${escapeHtml(a.application_number)}</h2>
         <div class="candidate-admin-grid">
@@ -1157,6 +1162,15 @@
         <h3>Информация о себе</h3><p>${escapeHtml(a.message||"Не указана")}</p>
         <h3>Вложения</h3>
         ${filesError?'<p class="message">Не удалось загрузить список вложений.</p>':files.length?'<ul>'+files.map(file=>'<li><strong>'+escapeHtml(({resume:"Резюме",signed_application:"Підписана заява",identity_document:"Документ, що посвідчує особу",tax_number:"РНОКПП",education:"Освіта та кваліфікація",work_experience:"Досвід роботи",other:"Інший документ"}[file.document_type]||"Документ"))+'</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Файлы не приложены.</p>'}
+        <h3>Сведения воинского учёта</h3>
+        ${militaryError?'<p class="page-desc">Нет отдельного права просмотра воинского учёта или данные недоступны.</p>':`
+          <div class="candidate-admin-grid">
+            <div><span class="page-desc">Категория</span><strong>${escapeHtml(militaryCategoryLabels[militaryData.registration_category]||"Не указано")}</strong></div>
+            <div><span class="page-desc">Состояние учёта</span><strong>${escapeHtml(militaryStatusLabels[militaryData.registration_status]||"Не указано")}</strong></div>
+          </div>
+          ${militaryData.files?.length?'<ul>'+militaryData.files.map(file=>'<li><strong>Военно-учётный документ</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Кандидат не приложил предварительный документ.</p>'}
+          <p class="page-desc">Предварительная копия не подтверждает соответствие требованиям на дату трудоустройства. Перед оформлением требуется отдельная актуальная проверка документа.</p>
+        `}
         <h3>Рассмотрение заявки</h3>
         <form id="candidate-review-form" class="org-form">
           <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
