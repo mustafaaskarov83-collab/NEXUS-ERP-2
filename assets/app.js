@@ -623,7 +623,7 @@
       const companyId = hiringCompany.value;
       const rows = hiringStaffingRows.filter(row => row.company_id === companyId);
       hiringStaffing.innerHTML = '<option value="">Без привязки к штатному расписанию</option>' + rows.map(row => {
-        const label = [row.position_name,row.department_name,row.subdivision_name,("свободно: "+row.vacant_units)].filter(Boolean).join(" · ");
+        const label = [row.position_name,row.department_name,row.subdivision_name,row.turkish_department_code&&("Код: "+row.turkish_department_code),row.project_name,row.region,row.city,("свободно: "+row.vacant_units)].filter(Boolean).join(" · ");
         return '<option value="'+escapeHtml(row.id)+'">'+escapeHtml(label)+'</option>';
       }).join("");
       hiringUnit.value = "";
@@ -641,7 +641,7 @@
       }
       hiringUnit.value = row.subdivision_unit_id || row.department_unit_id || "";
       hiringPosition.value = row.position_id || "";
-      hiringDetails.textContent = [row.department_name,row.subdivision_name,row.position_name].filter(Boolean).join(" → ");
+      hiringDetails.textContent = [row.department_name,row.subdivision_name,row.position_name,row.turkish_department_code&&("Код отдела: "+row.turkish_department_code),row.project_name&&("Проект: "+row.project_name),row.region&&("Регион: "+row.region),row.city&&("Город: "+row.city)].filter(Boolean).join(" → ");
     });
     async function loadEmployees() {
       const target = document.getElementById("hr-result");
@@ -789,7 +789,7 @@
           .map(sp => {
             const dept = units.find(u => u.id === sp.department_unit_id);
             const sub = units.find(u => u.id === sp.subdivision_unit_id);
-            const label = [sp.position_name, dept?.name, sub?.name, `свободно: ${sp.vacant_units}`].filter(Boolean).join(" · ");
+            const label = [sp.position_name, dept?.name, sub?.name, sp.turkish_department_code&&("Код: "+sp.turkish_department_code),sp.project_name,sp.region,sp.city, `свободно: ${sp.vacant_units}`].filter(Boolean).join(" · ");
             return `<option value="${escapeHtml(sp.id)}" ${e.staffing_position_id === sp.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
           }).join("");
         const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
@@ -807,7 +807,7 @@
               <div class="field"><label>Компания</label><select name="company_id" class="hr-employment-company" required>${companyOptions}</select></div>
               <div class="field"><label>Подразделение</label><select name="organizational_unit_id" class="hr-employment-unit">${unitOptions}</select></div>
               <div class="field"><label>Должность</label><select name="position_id" class="hr-employment-position">${positionOptions}</select></div>
-              <div class="field"><label>Штатная позиция</label><select name="staffing_position_id" class="hr-employment-staffing">${staffingOptions}</select><small class="page-desc">Выберите утверждённую штатную позицию. Система проверит свободные ставки.</small></div>
+              <div class="field"><label>Штатная позиция</label><select name="staffing_position_id" class="hr-employment-staffing">${staffingOptions}</select><small class="page-desc">Выберите позицию из оргструктуры. Код отдела, проект, регион и город будут доступны здесь.</small><small class="page-desc hr-staffing-analytics"></small></div>
               <div class="field"><label>Доля штатной единицы</label><input name="staffing_fraction" type="number" min="0.25" max="1" step="0.25" value="${escapeHtml(e.staffing_fraction ?? 1)}" required></div>
               <div class="field"><label>Тип занятости</label><select name="employment_type">${typeOptions}</select></div>
               <div class="field"><label>Статус</label><select name="status">${statusOptions}</select></div>
@@ -916,7 +916,7 @@
             .map(sp => {
               const dept = units.find(u => u.id === sp.department_unit_id);
               const sub = units.find(u => u.id === sp.subdivision_unit_id);
-              return `<option value="${escapeHtml(sp.id)}">${escapeHtml([sp.position_name,dept?.name,sub?.name,`свободно: ${sp.vacant_units}`].filter(Boolean).join(" · "))}</option>`;
+              return `<option value="${escapeHtml(sp.id)}">${escapeHtml([sp.position_name,dept?.name,sub?.name,sp.turkish_department_code&&("Код: "+sp.turkish_department_code),sp.project_name,sp.region,sp.city,`свободно: ${sp.vacant_units}`].filter(Boolean).join(" · "))}</option>`;
             }).join("");
         });
       });
@@ -927,6 +927,8 @@
           if (!selected) return;
           form.querySelector(".hr-employment-position").value = selected.position_id;
           form.querySelector(".hr-employment-unit").value = selected.subdivision_unit_id || selected.department_unit_id;
+          const analytics=form.querySelector(".hr-staffing-analytics");
+          if(analytics)analytics.textContent=[selected.turkish_department_code&&("Код отдела: "+selected.turkish_department_code),selected.project_name&&("Проект: "+selected.project_name),selected.region&&("Регион: "+selected.region),selected.city&&("Город: "+selected.city)].filter(Boolean).join(" · ");
         });
       });
       cardPanel.querySelectorAll(".hr-employment-form").forEach(form => {
