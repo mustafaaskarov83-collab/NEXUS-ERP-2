@@ -776,6 +776,7 @@
     const hrForm = document.getElementById("hr-form");
     document.getElementById("hr-add").addEventListener("click", () => {
       hrForm.reset();
+      refreshHiringStaffing();
       document.getElementById("hr-form-message").textContent = "";
       document.getElementById("hr-success").hidden = true;
       editor.hidden = false;
