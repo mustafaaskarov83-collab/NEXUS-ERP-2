@@ -6,3 +6,23 @@
 .candidate-template-preview .template-to{text-align:right}.candidate-template-preview .template-center{text-align:center;margin:24px 0}.candidate-template-preview .template-sign{margin-top:28px}
 .candidate-template-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 20px}.candidate-doc-list{padding-left:20px}.candidate-doc-list li{margin:7px 0}.candidate-doc-note{padding:10px 12px;border-left:3px solid #8b6c32;background:#8b6c321c}
 @media(max-width:620px){.candidate-template-actions{flex-direction:column}.candidate-template-actions button{width:100%}}
+
+.candidate-docs-panel{margin:16px 0 22px;padding:14px;border:1px solid var(--line);border-radius:13px;background:#0d172688}
+.candidate-docs-panel h3{font-size:15px;margin:0 0 5px;color:#eef3fb}
+.candidate-docs-intro{font-size:12px;color:var(--muted);margin:0 0 10px}
+.candidate-doc-item{border:1px solid var(--line);border-radius:9px;margin:7px 0;background:#111d2d}
+.candidate-doc-item summary{display:flex;align-items:center;gap:9px;list-style:none;cursor:pointer;padding:11px 12px;min-height:44px}
+.candidate-doc-item summary::-webkit-details-marker{display:none}
+.candidate-doc-item summary:after{content:"+";margin-left:auto;color:#9bb4ff;font-size:19px;font-weight:400}
+.candidate-doc-item[open] summary:after{content:"−"}
+.candidate-doc-number{display:grid;place-items:center;flex:0 0 23px;height:23px;border-radius:50%;background:#263750;color:#dce8fa;font-size:11px}
+.candidate-doc-name{font-size:12px;font-weight:600;color:#e6edf7}
+.candidate-doc-required{margin-left:auto;font-size:10px;color:#9fe0c7;white-space:nowrap}
+.candidate-doc-required.optional{color:#b9c4d5}
+.candidate-doc-detail{padding:0 14px 13px 44px;color:#c6d0df;font-size:12px;line-height:1.6}
+.candidate-doc-detail p{margin:0 0 10px}
+.candidate-template-preview{background:#fff;color:#18202b;border-radius:7px;padding:17px 20px;margin:10px 0;font:12px/1.65 Georgia,serif}
+.candidate-template-preview .template-to{text-align:right}.candidate-template-preview .template-center{text-align:center;margin:20px 0}.candidate-template-preview .template-sign{margin-top:22px}
+.candidate-template-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.candidate-doc-note{padding:9px 11px;border-left:3px solid #8b6c32;background:#8b6c321c;color:#d8c99e;font-size:11px;line-height:1.5;margin:12px 0 0}
+@media(max-width:620px){.candidate-doc-item summary{gap:7px;flex-wrap:wrap}.candidate-doc-required{margin-left:32px}.candidate-doc-detail{padding-left:14px}.candidate-template-actions{flex-direction:column}.candidate-template-actions button{width:100%}}
