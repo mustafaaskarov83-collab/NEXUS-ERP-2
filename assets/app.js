@@ -428,7 +428,7 @@
     await loadOrg();
   }
 
-  async function renderHrEmployeesPage(user, context) {
+  async function renderHrEmployeesPage(user, context, candidatePrefill = null) {
     const tenant = context.tenants[0];
     const content = document.querySelector(".content");
     if (!content) return;
@@ -1058,6 +1058,26 @@
     document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
     const editor = document.getElementById("hr-editor");
     const hrForm = document.getElementById("hr-form");
+    if (candidatePrefill?.application) {
+      const applicant = candidatePrefill.application;
+      for (const [field, value] of Object.entries({
+        family_name: applicant.family_name,
+        given_name: applicant.given_name,
+        middle_name: applicant.middle_name,
+        email: applicant.contact_email,
+        phone_primary: applicant.contact_phone,
+        notes: "Источник: заявка кандидата " + (applicant.application_number || "")
+      })) {
+        if (hrForm.elements[field] && value != null) hrForm.elements[field].value = value;
+      }
+      editor.hidden = false;
+      document.getElementById("hr-success").hidden = true;
+      const prefillNotice = document.createElement("div");
+      prefillNotice.className = "notice";
+      prefillNotice.textContent = "Данные перенесены из заявки " + (applicant.application_number || "") + ". Проверьте их и заполните недостающие сведения перед созданием карточки.";
+      hrForm.prepend(prefillNotice);
+      editor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     document.getElementById("hr-add").addEventListener("click", () => {
       hrForm.reset();
       refreshHiringStaffing();
@@ -1076,6 +1096,10 @@
       const button = document.getElementById("hr-save");
       const message = document.getElementById("hr-form-message");
       const payload = Object.fromEntries(new FormData(hrForm).entries());
+      if (candidatePrefill?.application?.application_number) {
+        const sourceNote = "Источник: заявка кандидата " + candidatePrefill.application.application_number;
+        payload.notes = [payload.notes, sourceNote].filter(Boolean).join("\n");
+      }
       const selectedStaffing = hiringStaffingRows.find(item => item.id === payload.staffing_position_id);
       if (selectedStaffing && Number(payload.staffing_fraction) > Number(selectedStaffing.vacant_units)) {
         message.textContent = "Для выбранной позиции доступно только " + selectedStaffing.vacant_units + " ставки.";
@@ -1093,12 +1117,32 @@
         button.textContent = "Сохранить сотрудника";
         return;
       }
+      let militaryTransferMessage = "";
+      const candidateMilitary = candidatePrefill?.militaryData;
+      if (candidateMilitary && data.employee_id &&
+          candidateMilitary.registration_category && candidateMilitary.registration_status) {
+        const { data: militarySaved, error: militaryError } = await client.functions.invoke("hr-employee-card", {
+          body: {
+            action: "military_save_profile",
+            tenant_id: tenant.id,
+            employee_id: data.employee_id,
+            profile: {
+              registration_category: candidateMilitary.registration_category,
+              registration_status: candidateMilitary.registration_status
+            },
+            reason: "Первичный перенос сведений из заявки кандидата " + (candidatePrefill.application?.application_number || "")
+          }
+        });
+        militaryTransferMessage = militaryError || !militarySaved?.success
+          ? " Воинские сведения не перенесены автоматически — внесите их в карточке вручную."
+          : " Предварительные сведения воинского учёта перенесены; документ и юридическую проверку нужно оформить отдельно.";
+      }
       editor.hidden = true;
       hrForm.reset();
       button.disabled = false;
       button.textContent = "Сохранить сотрудника";
       const success = document.getElementById("hr-success");
-      success.textContent = `Карточка создана. Табельный номер: ${data.employee_number || "присвоен системой"}.`;
+      success.textContent = `Карточка создана. Табельный номер: ${data.employee_number || "присвоен системой"}.` + militaryTransferMessage;
       success.hidden = false;
       await loadEmployees();
     });
@@ -1173,6 +1217,7 @@
           ${militaryData.files?.length?'<ul>'+militaryData.files.map(file=>'<li><strong>Военно-учётный документ</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Кандидат не приложил предварительный документ.</p>'}
           <p class="page-desc">Предварительная копия не подтверждает соответствие требованиям на дату трудоустройства. Перед оформлением требуется отдельная актуальная проверка документа.</p>
         `}
+        ${a.status === "approved" ? '<div class="org-actions"><button class="primary" type="button" id="candidate-start-onboarding">Перейти к оформлению сотрудника</button></div><p class="page-desc">Данные анкеты будут перенесены в форму. Создание карточки потребует отдельного подтверждения.</p>' : ''}
         <h3>Рассмотрение заявки</h3>
         <form id="candidate-review-form" class="org-form">
           <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
@@ -1183,6 +1228,14 @@
           <div class="org-actions"><button class="primary" type="submit">Сохранить решение</button><button class="logout" type="button" id="candidate-detail-close">Закрыть</button></div>
           <div class="message" id="candidate-review-message"></div>
         </form>`;
+      const startOnboarding = document.getElementById("candidate-start-onboarding");
+      if (startOnboarding) startOnboarding.addEventListener("click", async () => {
+        if (a.status !== "approved") return;
+        startOnboarding.disabled = true;
+        startOnboarding.textContent = "Подготовка формы…";
+        const safeMilitary = militaryError ? null : militaryData;
+        await renderHrEmployeesPage(user, context, { application: a, militaryData: safeMilitary });
+      });
       const reviewForm=document.getElementById("candidate-review-form");
       reviewForm.elements.status.value=a.status;
       document.getElementById("candidate-public-message").value=a.public_status_message||"";
