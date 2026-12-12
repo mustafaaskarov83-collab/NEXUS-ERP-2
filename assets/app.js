@@ -505,6 +505,7 @@
     const hiringPosition = document.getElementById("hr-hiring-position");
     const hiringDetails = document.getElementById("hr-hiring-staffing-details");
     let hiringStaffingRows = [];
+    let employeesForExport = [];
     async function loadHiringStaffing() {
       const {data,error} = await client.functions.invoke("hr-staffing",{body:{action:"list",tenant_id:tenant.id}});
       if (error || !data?.success) {
@@ -552,7 +553,7 @@
         return;
       }
       const employees = data.employees || [];
-      window.__nexusHrEmployeesForExport = employees;
+      employeesForExport = employees;
       document.getElementById("hr-count").textContent = `Всего: ${employees.length}`;
       document.getElementById("hr-export-all").disabled = employees.length === 0;
       if (!employees.length) {
@@ -771,43 +772,149 @@
       });
     }
     function ensureExcelLibrary() {
-      if (!window.XLSX) { alert("Не удалось загрузить компонент Excel. Обновите страницу и попробуйте ещё раз."); return false; }
+      if (!window.XLSX || !window.XLSX.utils) {
+        alert("Компонент Excel не загрузился. Обновите страницу сочетанием Ctrl + F5.");
+        return false;
+      }
       return true;
     }
-    function addWorksheet(workbook, rows, name) {
-      const sheet=window.XLSX.utils.json_to_sheet(rows.length?rows:[{"Данные":"Нет данных"}]);
-      window.XLSX.utils.book_append_sheet(workbook,sheet,name);
-    }
-    function saveWorkbook(workbook,filename) { window.XLSX.writeFile(workbook,filename); }
+    const excelStyles = {
+      title:{font:{name:"Arial",sz:16,bold:true,color:{rgb:"17365D"}},alignment:{vertical:"center"}},
+      subtitle:{font:{name:"Arial",sz:10,color:{rgb:"666666"}},alignment:{vertical:"center"}},
+      header:{font:{name:"Arial",sz:10,bold:true,color:{rgb:"FFFFFF"}},fill:{fgColor:{rgb:"24476B"}},alignment:{horizontal:"center",vertical:"center",wrapText:true},border:{top:{style:"thin",color:{rgb:"B7C9D6"}},bottom:{style:"thin",color:{rgb:"B7C9D6"}},left:{style:"thin",color:{rgb:"D7E0E7"}},right:{style:"thin",color:{rgb:"D7E0E7"}}}},
+      cell:{font:{name:"Arial",sz:10,color:{rgb:"263445"}},alignment:{vertical:"top",wrapText:true},border:{bottom:{style:"hair",color:{rgb:"DCE4EA"}}}},
+      alternate:{fill:{fgColor:{rgb:"F2F6F9"}}},
+      label:{font:{name:"Arial",sz:10,bold:true,color:{rgb:"24476B"}},fill:{fgColor:{rgb:"EAF0F5"}},alignment:{vertical:"top",wrapText:true},border:{bottom:{style:"thin",color:{rgb:"D7E0E7"}}}}
+    };
     function safeFilename(value) {
-      return String(value||"employee").replace(/[\\/:*?"<>|]+/g,"_").replace(/\s+/g,"_").slice(0,80);
+      return String(value || "employee").replace(/[\\/:*?"<>|]+/g,"_").replace(/\s+/g,"_").slice(0,80);
+    }
+    function excelDate(value) {
+      if (!value) return "";
+      const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (match) return new Date(Number(match[1]),Number(match[2])-1,Number(match[3]));
+      const date=new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : date;
+    }
+    function makeReportSheet(workbook, title, subtitle, headers, rows, widths, opts={}) {
+      const xlsx=window.XLSX;
+      const safeRows=rows.length?rows:[headers.map((_,i)=>i===0?"Нет данных":"")];
+      const aoa=[[title],[subtitle],[],headers,...safeRows];
+      const ws=xlsx.utils.aoa_to_sheet(aoa,{cellDates:true});
+      const lastCol=Math.max(0,headers.length-1);
+      ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:lastCol}},{s:{r:1,c:0},e:{r:1,c:lastCol}}];
+      ws["!cols"]=widths.map(w=>({wch:w}));
+      ws["!rows"]=[{hpt:28},{hpt:20},{hpt:8},{hpt:32},...safeRows.map(()=>({hpt:opts.rowHeight||30}))];
+      ws["!autofilter"]={ref:xlsx.utils.encode_range({s:{r:3,c:0},e:{r:3+safeRows.length,c:lastCol}})};
+      ws["!freeze"]={xSplit:0,ySplit:4,topLeftCell:"A5",activePane:"bottomLeft",state:"frozen"};
+      ws["!pageSetup"]={orientation:headers.length>5?"landscape":"portrait",fitToWidth:1,fitToHeight:0,paperSize:9};
+      ws["!margins"]={left:0.25,right:0.25,top:0.5,bottom:0.5,header:0.2,footer:0.2};
+      const range=xlsx.utils.decode_range(ws["!ref"]);
+      for(let c=0;c<=lastCol;c++){
+        const cell=ws[xlsx.utils.encode_cell({r:0,c})]; if(cell) cell.s=excelStyles.title;
+        const sub=ws[xlsx.utils.encode_cell({r:1,c})]; if(sub) sub.s=excelStyles.subtitle;
+        const head=ws[xlsx.utils.encode_cell({r:3,c})]; if(head) head.s=excelStyles.header;
+      }
+      for(let r=4;r<=range.e.r;r++){
+        for(let c=0;c<=lastCol;c++){
+          const address=xlsx.utils.encode_cell({r,c}),cell=ws[address];
+          if(!cell) continue;
+          cell.s={...excelStyles.cell,...(r%2===1?excelStyles.alternate:{})};
+          if(cell.t==="d") cell.z="dd.mm.yyyy";
+          if(typeof cell.v==="number" && /(оклад|сумма|доля|ставк|количество)/i.test(String(headers[c]))) cell.z="#,##0.00";
+        }
+      }
+      xlsx.utils.book_append_sheet(workbook,ws,opts.sheetName||"Отчёт");
+      return ws;
+    }
+    function makeWorkbook() {
+      const wb=window.XLSX.utils.book_new();
+      wb.Props={Title:"Кадровый отчёт NEXUS ERP 2.0",Subject:"Кадровый учёт",Author:"NEXUS ERP 2.0",CreatedDate:new Date()};
+      wb.Workbook={Views:[{RTL:false}]};
+      return wb;
+    }
+    const employeeFieldLabels = {
+      family_name:"Фамилия",given_name:"Имя",middle_name:"Отчество",birth_date:"Дата рождения",
+      tax_id:"РНОКПП / ИНН",gender:"Пол",id_document_type:"Тип документа",
+      id_document_series:"Серия документа",id_document_number:"Номер документа",
+      id_document_issuer:"Кем выдан документ",id_document_issue_date:"Дата выдачи документа",
+      phone_primary:"Основной телефон",phone_additional:"Дополнительный телефон",email:"Электронная почта",
+      registration_address:"Адрес регистрации",actual_address:"Фактический адрес"
+    };
+    const employeeEventLabels={hired:"Приём",transferred:"Перевод",position_changed:"Изменение должности",status_changed:"Изменение статуса",terminated:"Увольнение",data_corrected:"Корректировка данных"};
+    const employmentFieldLabels={company_id:"Компания",organizational_unit_id:"Подразделение",position_id:"Должность",staffing_position_id:"Штатная позиция",staffing_fraction:"Доля ставки",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
+    function translateFieldObject(values) {
+      if(!values || typeof values!=="object") return "";
+      return Object.entries(values).map(([key,value])=>(employmentFieldLabels[key]||employeeFieldLabels[key]||key)+": "+(value==null?"":typeof value==="object"?JSON.stringify(value):String(value))).join("\n");
     }
     function exportEmployeeWorkbook(employee) {
       if(!ensureExcelLibrary()) return;
       const person=employee.person||{};
-      const labels={family_name:"Фамилия",given_name:"Имя",middle_name:"Отчество",birth_date:"Дата рождения",tax_id:"РНОКПП / ИНН",gender:"Пол",id_document_type:"Тип документа",id_document_series:"Серия документа",id_document_number:"Номер документа",id_document_issuer:"Кем выдан",id_document_issue_date:"Дата выдачи",phone_primary:"Основной телефон",phone_additional:"Дополнительный телефон",email:"Электронная почта",registration_address:"Адрес регистрации",actual_address:"Фактический адрес"};
-      const profileRows=[{Поле:"Табельный номер",Значение:employee.employee_number||""},{Поле:"Статус карточки",Значение:employee.status||""},...Object.entries(labels).map(([key,label])=>({Поле:label,Значение:person[key]??""})),{Поле:"Кадровые примечания",Значение:employee.notes||""}];
-      const employmentRows=(employee.employments||[]).map(e=>({Компания:e.company_name||"",Подразделение:e.organizational_unit_name||"",Должность:e.position_name||"",Штатная_позиция:e.staffing_position_name||"",Доля_ставки:e.staffing_fraction??"",Тип_занятости:e.employment_type||"",Статус:e.status||"",Дата_начала:e.start_date||"",Дата_окончания:e.end_date||"",Номер_приказа:e.hiring_order_number||"",Дата_приказа:e.hiring_order_date||"",Номер_договора:e.employment_contract_number||"",Дата_договора:e.employment_contract_date||"",Срок_договора:e.employment_contract_end_date||"",График:e.work_schedule||"",Оклад:employee.can_view_compensation?(e.salary_amount??""):"Нет права просмотра",Валюта:employee.can_view_compensation?(e.salary_currency||""):""}));
-      const employmentHistoryRows=(employee.employment_history||[]).map(ev=>({Дата_действия:ev.effective_date||"",Событие:ev.event_type||"",Причина:ev.reason||"",Предыдущие_значения:JSON.stringify(ev.old_values||{}),Новые_значения:JSON.stringify(ev.new_values||{})}));
-      const personalHistoryRows=(employee.personal_history||[]).map(ev=>({Дата:ev.created_at||"",Причина:ev.reason||"",Предыдущие_значения:JSON.stringify(ev.old_values||{}),Новые_значения:JSON.stringify(ev.new_values||{})}));
-      const workbook=window.XLSX.utils.book_new();
-      addWorksheet(workbook,profileRows,"Карточка");
-      addWorksheet(workbook,employmentRows,"Трудоустройства");
-      addWorksheet(workbook,employmentHistoryRows,"История работы");
-      addWorksheet(workbook,personalHistoryRows,"История личных данных");
+      const workbook=makeWorkbook();
+      const genderLabels={female:"Женский",male:"Мужской",other:"Другое"};
+      const documentLabels={id_card:"ID-карта",passport_booklet:"Паспорт-книжечка",international_passport:"Заграничный паспорт",other:"Другой"};
+      const profile=[
+        ["Табельный номер",employee.employee_number||""],["Статус карточки",employee.status||""],
+        ...Object.entries(employeeFieldLabels).map(([key,label])=>[label,
+          key==="gender"?(genderLabels[person[key]]||person[key]||""):
+          key==="id_document_type"?(documentLabels[person[key]]||person[key]||""):
+          key.endsWith("_date")?excelDate(person[key]):(person[key]??"")]),
+        ["Кадровые примечания",employee.notes||""],
+        ["Дата создания карточки",excelDate(employee.created_at)],
+        ["Последнее обновление",excelDate(employee.updated_at)]
+      ];
+      makeReportSheet(workbook,"КАРТОЧКА СОТРУДНИКА","NEXUS ERP 2.0 · Конфиденциальные кадровые сведения · Сформировано: "+new Date().toLocaleString("ru-RU"),["Поле","Значение"],profile,[32,72],{sheetName:"Карточка",rowHeight:24});
+      const options=employee.employment_options||{};
+      const units=options.organizational_units||[];
+      const staffing=options.staffing_positions||[];
+      const employments=(employee.employments||[]).map(e=>{
+        const sp=staffing.find(x=>x.id===e.staffing_position_id);
+        const unitName=e.organizational_unit_name||units.find(x=>x.id===e.organizational_unit_id)?.name||"";
+        const staffingName=sp?[sp.position_name,units.find(x=>x.id===sp.department_unit_id)?.name,units.find(x=>x.id===sp.subdivision_unit_id)?.name].filter(Boolean).join(" / "):"";
+        const canRead=employee.can_view_compensation && e.salary_amount!=null;
+        return [e.company_name||"",unitName,e.position_name||"",staffingName,e.staffing_fraction??"",
+          e.employment_type||"",e.status||"",excelDate(e.start_date),excelDate(e.end_date),
+          e.hiring_order_number||"",excelDate(e.hiring_order_date),e.employment_contract_number||"",
+          excelDate(e.employment_contract_date),excelDate(e.employment_contract_end_date),e.work_schedule||"",
+          canRead?e.salary_amount:"",canRead?(e.salary_currency||""):""];
+      });
+      makeReportSheet(workbook,"ТРУДОУСТРОЙСТВА","Все трудоустройства, доступные в пределах ваших кадровых прав",["Компания","Подразделение","Должность","Штатная позиция","Доля ставки","Тип занятости","Статус","Дата начала","Дата окончания","Номер приказа","Дата приказа","Номер договора","Дата договора","Договор до","График работы","Оклад","Валюта"],employments,[24,26,24,36,12,18,16,14,14,18,14,20,14,14,26,14,10],{sheetName:"Трудоустройства",rowHeight:32});
+      const workHistory=(employee.employment_history||[]).map(ev=>[
+        excelDate(ev.effective_date),employeeEventLabels[ev.event_type]||ev.event_type||"",
+        ev.reason||"",translateFieldObject(ev.previous_values),translateFieldObject(ev.new_values),excelDate(ev.created_at)
+      ]);
+      makeReportSheet(workbook,"ИСТОРИЯ ТРУДОУСТРОЙСТВА","Изменения условий работы и кадровые события",["Дата действия","Событие","Основание / причина","Предыдущие значения","Новые значения","Запись создана"],workHistory,[16,24,36,52,52,22],{sheetName:"История работы",rowHeight:52});
+      const personalHistory=(employee.personal_history||[]).map(ev=>[
+        excelDate(ev.created_at),ev.reason||"",translateFieldObject(ev.previous_values),translateFieldObject(ev.new_values)
+      ]);
+      makeReportSheet(workbook,"ИСТОРИЯ ЛИЧНЫХ ДАННЫХ","Журнал изменений личных сведений сотрудника",["Дата изменения","Причина","Предыдущие значения","Новые значения"],personalHistory,[22,36,58,58],{sheetName:"История личных данных",rowHeight:52});
       const name=[person.family_name,person.given_name,person.middle_name].filter(Boolean).join("_")||employee.employee_number||"employee";
-      saveWorkbook(workbook,"NEXUS_Сотрудник_"+safeFilename(name)+".xlsx");
+      window.XLSX.writeFile(workbook,"NEXUS_Карточка_"+safeFilename(name)+".xlsx");
     }
     function exportEmployeesWorkbook() {
       if(!ensureExcelLibrary()) return;
-      const employees=window.__nexusHrEmployeesForExport||[];
-      const rows=employees.map(item=>{
-        const employments=item.employments||[];
-        return {Табельный_номер:item.employee_number||"",Фамилия:item.family_name||"",Имя:item.given_name||"",Отчество:item.middle_name||"",Статус:item.status==="active"?"Активен":item.status==="archived"?"В архиве":"Неактивен",Компании:[...new Set(employments.map(e=>e.company_name).filter(Boolean))].join("; "),Подразделения:[...new Set(employments.map(e=>e.organizational_unit_name).filter(Boolean))].join("; "),Должности:[...new Set(employments.map(e=>e.position_name).filter(Boolean))].join("; "),Количество_трудоустройств:employments.length};
+      const employees=employeesForExport||[];
+      const workbook=makeWorkbook();
+      const registerRows=employees.map(item=>{
+        const emps=item.employments||[];
+        return [item.employee_number||"",[item.family_name,item.given_name,item.middle_name].filter(Boolean).join(" ")||item.display_name||"",
+          item.status==="active"?"Активен":item.status==="archived"?"В архиве":"Неактивен",
+          [...new Set(emps.map(e=>e.company_name).filter(Boolean))].join("; "),
+          [...new Set(emps.map(e=>e.organizational_unit_name).filter(Boolean))].join("; "),
+          [...new Set(emps.map(e=>e.position_name).filter(Boolean))].join("; "),
+          emps.length,excelDate(item.created_at),excelDate(item.updated_at)];
       });
-      const workbook=window.XLSX.utils.book_new();
-      addWorksheet(workbook,rows,"Сотрудники");
-      saveWorkbook(workbook,"NEXUS_Полный_список_сотрудников.xlsx");
+      makeReportSheet(workbook,"РЕЕСТР СОТРУДНИКОВ","Полный список сотрудников, доступный вашей учётной записи · Сформировано: "+new Date().toLocaleString("ru-RU"),["Табельный номер","ФИО","Статус","Компании","Подразделения","Должности","Количество трудоустройств","Создан","Обновлён"],registerRows,[18,34,16,34,34,34,22,16,16],{sheetName:"Реестр",rowHeight:30});
+      const employmentRows=[];
+      for(const item of employees){
+        const name=[item.family_name,item.given_name,item.middle_name].filter(Boolean).join(" ")||item.display_name||"";
+        for(const e of (item.employments||[])){
+          employmentRows.push([item.employee_number||"",name,e.company_name||"",e.organizational_unit_name||"",e.position_name||"",
+            e.employment_type||"",e.status||"",excelDate(e.start_date),excelDate(e.end_date)]);
+        }
+      }
+      makeReportSheet(workbook,"ТРУДОУСТРОЙСТВА СОТРУДНИКОВ","Отдельная строка для каждого трудоустройства сотрудника",["Табельный номер","ФИО","Компания","Подразделение","Должность","Тип занятости","Статус","Дата начала","Дата окончания"],employmentRows,[18,34,28,28,28,18,16,16,16],{sheetName:"Трудоустройства",rowHeight:28});
+      window.XLSX.writeFile(workbook,"NEXUS_Реестр_сотрудников.xlsx");
     }
     document.getElementById("hr-export-all").addEventListener("click",exportEmployeesWorkbook);
     document.getElementById("hr-result").addEventListener("click",event=>{
