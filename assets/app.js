@@ -574,7 +574,7 @@
               <td>${escapeHtml(companies)}</td>
               <td>${escapeHtml(employments.map(e => e.position_name || "").filter(Boolean).join(", ") || "—")}</td>
               <td><span class="state-pill ${item.status === "active" ? "active" : "pending"}">${status}</span></td>
-              <td><button type="button" class="logout hr-open-card" data-id="${escapeHtml(item.id)}">Открыть</button> <button type="button" class="logout hr-export-one" data-id="${escapeHtml(item.id)}">Excel</button></td>
+              <td><button type="button" class="logout hr-open-card" data-id="${escapeHtml(item.id)}">Открыть карточку</button></td>
             </tr>`;
           }).join("")}</tbody>
         </table></div>`;
@@ -964,15 +964,8 @@
     }
     document.getElementById("hr-export-all").addEventListener("click",exportEmployeesWorkbook);
     document.getElementById("hr-result").addEventListener("click",event=>{
-      const button=event.target.closest(".hr-open-card"),exportButton=event.target.closest(".hr-export-one");
+      const button=event.target.closest(".hr-open-card");
       if(button) void openEmployeeCard(button.dataset.id);
-      if(exportButton) void (async()=>{
-        exportButton.disabled=true;
-        const {data,error}=await client.functions.invoke("hr-employee-card",{body:{action:"get",tenant_id:tenant.id,employee_id:exportButton.dataset.id}});
-        exportButton.disabled=false;
-        if(error||!data?.success){alert(data?.error||"Нет прав на выгрузку полной карточки сотрудника.");return;}
-        exportEmployeeWorkbook(data.employee);
-      })();
     });
     document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
     const editor = document.getElementById("hr-editor");
