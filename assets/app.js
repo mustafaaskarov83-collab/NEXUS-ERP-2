@@ -17,7 +17,7 @@
           <button class="primary" type="submit" ${client ? "" : "disabled"}>Войти</button>
           <div class="message" id="login-message">${escapeHtml(message || (client ? "" : "Не настроен публичный ключ Supabase в config.js."))}</div>
         </form>
-        <div class="auth-foot">Защищённый доступ · Nexus Group</div>
+        <div class="auth-foot">Защищённый доступ · Nexus Group<br><a href="candidate.html" style="display:inline-block;margin-top:10px;color:#9bb4ff;text-decoration:none">Я хочу устроиться на работу →</a></div>
       </section></main>`;
     const form = document.getElementById("login-form");
     form.addEventListener("submit", async event => {
@@ -436,7 +436,7 @@
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
         <div><h1 class="page-title">Кадровый учёт</h1><p class="page-desc">Карточки сотрудников группы и их трудовые отношения.</p></div>
-        <div class="org-actions"><button class="logout" id="hr-staffing">Штатное расписание</button><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
+        <div class="org-actions"><button class="logout" id="hr-candidates">Заявки кандидатов</button><button class="logout" id="hr-staffing">Штатное расписание</button><button class="primary" id="hr-add">Добавить сотрудника</button><button class="logout" id="hr-refresh">Обновить</button></div>
       </div>
       <div class="notice" id="hr-success" hidden></div>
       <section class="invite-panel" id="hr-card-panel" hidden></section>
@@ -499,6 +499,7 @@
       </section>
       <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Персональные и паспортные сведения не выводятся в общий список сотрудников.</div>`;
     document.getElementById("hr-staffing").addEventListener("click",()=>renderHrStaffingPage(user,context));
+    document.getElementById("hr-candidates").addEventListener("click",()=>renderHrCandidatesPage(user,context));
     const hiringCompany = document.getElementById("hr-company");
     const hiringStaffing = document.getElementById("hr-hiring-staffing");
     const hiringUnit = document.getElementById("hr-hiring-unit");
@@ -1016,6 +1017,92 @@
     });
     await loadHiringStaffing();
     await loadEmployees();
+  }
+
+
+  async function renderHrCandidatesPage(user, context) {
+    const tenant = context.tenants[0];
+    const content = document.querySelector(".content");
+    if (!content) return;
+    content.innerHTML = `
+      <div class="users-heading">
+        <div><h1 class="page-title">Заявки кандидатов</h1><p class="page-desc">Входящие анкеты с публичного портала. На этом этапе данные ещё не являются карточками сотрудников.</p></div>
+        <div class="org-actions"><button class="logout" id="candidate-back">Кадровый учёт</button><button class="primary" id="candidate-refresh">Обновить</button></div>
+      </div>
+      <div class="notice" id="candidate-admin-message" hidden></div>
+      <section class="users-panel"><div class="users-toolbar"><h2>Входящие заявки</h2><span class="page-desc" id="candidate-count"></span></div><div id="candidate-list" class="users-result"><p class="page-desc">Загрузка…</p></div></section>
+      <section class="invite-panel" id="candidate-detail" hidden></section>
+      <div class="notice">Документы кандидатов хранятся в закрытом хранилище. Ссылки на файлы выдаются только сотрудникам с правом просмотра кадровых данных и действуют ограниченное время.</div>`;
+    document.getElementById("candidate-back").addEventListener("click",()=>renderHrEmployeesPage(user,context));
+    const notice=document.getElementById("candidate-admin-message");
+    const list=document.getElementById("candidate-list");
+    const detail=document.getElementById("candidate-detail");
+    const labels={submitted:"Получена",in_review:"На рассмотрении",documents_requested:"Требуются документы",approved:"Одобрена",rejected:"Отклонена"};
+    let applications=[];
+    async function load() {
+      list.innerHTML='<p class="page-desc">Загрузка заявок…</p>';
+      const {data,error}=await client.functions.invoke("candidate-portal",{body:{action:"hr_list",tenant_id:tenant.id}});
+      if(error||!data?.success){list.innerHTML='<p class="message">'+escapeHtml(data?.error||"Не удалось загрузить заявки.")+'</p>';return;}
+      applications=data.applications||[];
+      document.getElementById("candidate-count").textContent="Всего: "+applications.length;
+      if(!applications.length){list.innerHTML='<p class="page-desc">Пока нет заявок. Новые заявки с портала появятся здесь.</p>';return;}
+      list.innerHTML='<div class="table-wrap"><table class="users-table"><thead><tr><th>Номер</th><th>Кандидат</th><th>Желаемая должность</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>'+applications.map(a=>{
+        const full=[a.family_name,a.given_name,a.middle_name].filter(Boolean).join(" ");
+        return '<tr><td>'+escapeHtml(a.application_number)+'</td><td>'+escapeHtml(full)+'<br><small>'+escapeHtml(a.contact_email)+'</small></td><td>'+escapeHtml(a.desired_position||"—")+'</td><td>'+escapeHtml(labels[a.status]||a.status)+'</td><td>'+escapeHtml(new Date(a.submitted_at).toLocaleDateString("ru-RU"))+'</td><td><button class="logout candidate-open" data-id="'+escapeHtml(a.id)+'">Открыть</button></td></tr>';
+      }).join("")+'</tbody></table></div>';
+      list.querySelectorAll(".candidate-open").forEach(button=>button.addEventListener("click",()=>openCandidate(button.dataset.id)));
+    }
+    async function openCandidate(id) {
+      const a=applications.find(row=>row.id===id);
+      if(!a)return;
+      detail.hidden=false;
+      detail.innerHTML='<h2>Заявка '+escapeHtml(a.application_number)+'</h2><p class="page-desc">Загружаем вложения…</p>';
+      const {data:filesData,error:filesError}=await client.functions.invoke("candidate-portal",{body:{action:"hr_files",tenant_id:tenant.id,application_id:id}});
+      const files=filesError?[]:(filesData?.files||[]);
+      detail.innerHTML=`
+        <h2>Заявка ${escapeHtml(a.application_number)}</h2>
+        <div class="candidate-admin-grid">
+          <div><span class="page-desc">Фамилия</span><strong>${escapeHtml(a.family_name)}</strong></div>
+          <div><span class="page-desc">Имя</span><strong>${escapeHtml(a.given_name)}</strong></div>
+          <div><span class="page-desc">Отчество</span><strong>${escapeHtml(a.middle_name||"—")}</strong></div>
+          <div><span class="page-desc">Электронная почта</span><strong>${escapeHtml(a.contact_email)}</strong></div>
+          <div><span class="page-desc">Телефон</span><strong>${escapeHtml(a.contact_phone||"—")}</strong></div>
+          <div><span class="page-desc">Желаемая должность</span><strong>${escapeHtml(a.desired_position||"—")}</strong></div>
+        </div>
+        <h3>Информация о себе</h3><p>${escapeHtml(a.message||"Не указана")}</p>
+        <h3>Вложения</h3>
+        ${filesError?'<p class="message">Не удалось загрузить список вложений.</p>':files.length?'<ul>'+files.map(file=>'<li><a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Файлы не приложены.</p>'}
+        <h3>Рассмотрение заявки</h3>
+        <form id="candidate-review-form" class="org-form">
+          <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
+            <option value="submitted">Получена</option><option value="in_review">На рассмотрении</option><option value="documents_requested">Требуются документы</option><option value="approved">Одобрена</option><option value="rejected">Отклонена</option>
+          </select></div>
+          <div class="field"><label for="candidate-public-message">Сообщение кандидату</label><textarea id="candidate-public-message" rows="3" maxlength="1000" placeholder="Текст, который кандидат увидит на странице статуса"></textarea></div>
+          <div class="field"><label for="candidate-internal-note">Внутренняя заметка HR</label><textarea id="candidate-internal-note" rows="3" maxlength="2000" placeholder="Видно только сотрудникам HR"></textarea></div>
+          <div class="org-actions"><button class="primary" type="submit">Сохранить решение</button><button class="logout" type="button" id="candidate-detail-close">Закрыть</button></div>
+          <div class="message" id="candidate-review-message"></div>
+        </form>`;
+      const reviewForm=document.getElementById("candidate-review-form");
+      reviewForm.elements.status.value=a.status;
+      document.getElementById("candidate-public-message").value=a.public_status_message||"";
+      document.getElementById("candidate-internal-note").value=a.internal_note||"";
+      document.getElementById("candidate-detail-close").addEventListener("click",()=>{detail.hidden=true;});
+      reviewForm.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const button=reviewForm.querySelector('button[type="submit"]'),msg=document.getElementById("candidate-review-message");
+        button.disabled=true;button.textContent="Сохраняем…";msg.textContent="";
+        const {data,error}=await client.functions.invoke("candidate-portal",{body:{
+          action:"hr_update",tenant_id:tenant.id,application_id:id,status:reviewForm.elements.status.value,
+          public_status_message:document.getElementById("candidate-public-message").value,
+          internal_note:document.getElementById("candidate-internal-note").value
+        }});
+        if(error||!data?.success){msg.textContent=data?.error||"Не удалось сохранить статус.";button.disabled=false;button.textContent="Сохранить решение";return;}
+        notice.textContent="Статус заявки сохранён.";notice.hidden=false;
+        detail.hidden=true;await load();
+      });
+    }
+    document.getElementById("candidate-refresh").addEventListener("click",load);
+    await load();
   }
 
   async function renderHrStaffingPage(user, context) {
