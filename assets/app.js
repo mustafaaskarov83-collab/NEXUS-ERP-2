@@ -474,6 +474,12 @@
           <div class="field"><label for="hr-company">Компания *</label><select id="hr-company" name="company_id" required>${(tenant.companies || []).map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></div>
           <div class="field"><label for="hr-start-date">Дата начала работы *</label><input id="hr-start-date" name="start_date" type="date" required></div>
           <div class="field"><label for="hr-employment-type">Тип занятости</label><select id="hr-employment-type" name="employment_type"><option value="primary">Основное место работы</option><option value="secondary">Совместительство</option><option value="temporary">Временная работа</option><option value="contract">Договор</option></select></div>
+          <h3>Штатное назначение</h3>
+          <div class="field"><label for="hr-hiring-staffing">Штатная позиция</label><select id="hr-hiring-staffing" name="staffing_position_id"><option value="">Без привязки к штатному расписанию</option></select><small class="page-desc">Показываются только активные позиции с доступными ставками.</small></div>
+          <div class="field"><label>Подразделение и должность</label><div id="hr-hiring-staffing-details" class="page-desc">Сначала выберите штатную позицию.</div></div>
+          <input type="hidden" name="organizational_unit_id" id="hr-hiring-unit">
+          <input type="hidden" name="position_id" id="hr-hiring-position">
+          <div class="field"><label for="hr-staffing-fraction">Доля штатной единицы</label><select id="hr-staffing-fraction" name="staffing_fraction"><option value="1">1,0 — полная ставка</option><option value="0.75">0,75</option><option value="0.5">0,5</option><option value="0.25">0,25</option></select></div>
           <h3>Приказ о приёме</h3>
           <div class="field"><label for="hr-hiring-order-number">Номер приказа</label><input id="hr-hiring-order-number" name="hiring_order_number" maxlength="100" placeholder="Например: 15-к"></div>
           <div class="field"><label for="hr-hiring-order-date">Дата приказа</label><input id="hr-hiring-order-date" name="hiring_order_date" type="date"></div>
@@ -493,6 +499,45 @@
       </section>
       <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Персональные и паспортные сведения не выводятся в общий список сотрудников.</div>`;
     document.getElementById("hr-staffing").addEventListener("click",()=>renderHrStaffingPage(user,context));
+    const hiringCompany = document.getElementById("hr-company");
+    const hiringStaffing = document.getElementById("hr-hiring-staffing");
+    const hiringUnit = document.getElementById("hr-hiring-unit");
+    const hiringPosition = document.getElementById("hr-hiring-position");
+    const hiringDetails = document.getElementById("hr-hiring-staffing-details");
+    let hiringStaffingRows = [];
+    async function loadHiringStaffing() {
+      const {data,error} = await client.functions.invoke("hr-staffing",{body:{action:"list",tenant_id:tenant.id}});
+      if (error || !data?.success) {
+        hiringDetails.textContent = "Не удалось загрузить штатные позиции. Приём без штатной привязки остаётся доступен.";
+        return;
+      }
+      hiringStaffingRows = (data.staffing_positions || []).filter(row => row.status === "active" && Number(row.vacant_units) > 0);
+      refreshHiringStaffing();
+    }
+    function refreshHiringStaffing() {
+      const companyId = hiringCompany.value;
+      const rows = hiringStaffingRows.filter(row => row.company_id === companyId);
+      hiringStaffing.innerHTML = '<option value="">Без привязки к штатному расписанию</option>' + rows.map(row => {
+        const label = [row.position_name,row.department_name,row.subdivision_name,("свободно: "+row.vacant_units)].filter(Boolean).join(" · ");
+        return '<option value="'+escapeHtml(row.id)+'">'+escapeHtml(label)+'</option>';
+      }).join("");
+      hiringUnit.value = "";
+      hiringPosition.value = "";
+      hiringDetails.textContent = rows.length ? "Выберите позицию — подразделение и должность подставятся автоматически." : "Для этой компании нет активных свободных штатных позиций.";
+    }
+    hiringCompany.addEventListener("change",refreshHiringStaffing);
+    hiringStaffing.addEventListener("change",() => {
+      const row = hiringStaffingRows.find(item => item.id === hiringStaffing.value);
+      if (!row) {
+        hiringUnit.value = "";
+        hiringPosition.value = "";
+        hiringDetails.textContent = "Сотрудник будет оформлен без привязки к штатному расписанию.";
+        return;
+      }
+      hiringUnit.value = row.subdivision_unit_id || row.department_unit_id || "";
+      hiringPosition.value = row.position_id || "";
+      hiringDetails.textContent = [row.department_name,row.subdivision_name,row.position_name].filter(Boolean).join(" → ");
+    });
     async function loadEmployees() {
       const target = document.getElementById("hr-result");
       const refresh = document.getElementById("hr-refresh");
@@ -746,6 +791,11 @@
       const button = document.getElementById("hr-save");
       const message = document.getElementById("hr-form-message");
       const payload = Object.fromEntries(new FormData(hrForm).entries());
+      const selectedStaffing = hiringStaffingRows.find(item => item.id === payload.staffing_position_id);
+      if (selectedStaffing && Number(payload.staffing_fraction) > Number(selectedStaffing.vacant_units)) {
+        message.textContent = "Для выбранной позиции доступно только " + selectedStaffing.vacant_units + " ставки.";
+        return;
+      }
       button.disabled = true;
       button.textContent = "Сохранение…";
       message.textContent = "";
@@ -767,6 +817,7 @@
       success.hidden = false;
       await loadEmployees();
     });
+    await loadHiringStaffing();
     await loadEmployees();
   }
 
