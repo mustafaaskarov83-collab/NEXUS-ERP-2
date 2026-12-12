@@ -494,7 +494,7 @@
         </form>
       </section>
       <section class="users-panel">
-        <div class="users-toolbar"><h2>Сотрудники</h2><span class="page-desc" id="hr-count"></span></div>
+        <div class="users-toolbar"><h2>Сотрудники</h2><div class="org-actions"><span class="page-desc" id="hr-count"></span><button type="button" class="logout" id="hr-export-all">Выгрузить список Excel</button></div></div>
         <div id="hr-result" class="users-result"><p class="page-desc">Загрузка…</p></div>
       </section>
       <div class="notice">Кадровые данные загружаются через защищённую серверную функцию. Персональные и паспортные сведения не выводятся в общий список сотрудников.</div>`;
@@ -552,7 +552,9 @@
         return;
       }
       const employees = data.employees || [];
+      window.__nexusHrEmployeesForExport = employees;
       document.getElementById("hr-count").textContent = `Всего: ${employees.length}`;
+      document.getElementById("hr-export-all").disabled = employees.length === 0;
       if (!employees.length) {
         target.innerHTML = '<p class="page-desc">Сотрудников пока нет. Карточки появятся здесь после добавления первых сотрудников.</p>';
         return;
@@ -571,7 +573,7 @@
               <td>${escapeHtml(companies)}</td>
               <td>${escapeHtml(employments.map(e => e.position_name || "").filter(Boolean).join(", ") || "—")}</td>
               <td><span class="state-pill ${item.status === "active" ? "active" : "pending"}">${status}</span></td>
-              <td><button type="button" class="logout hr-open-card" data-id="${escapeHtml(item.id)}">Открыть</button></td>
+              <td><button type="button" class="logout hr-open-card" data-id="${escapeHtml(item.id)}">Открыть</button> <button type="button" class="logout hr-export-one" data-id="${escapeHtml(item.id)}">Excel</button></td>
             </tr>`;
           }).join("")}</tbody>
         </table></div>`;
@@ -681,7 +683,7 @@
         return `<tr><td>${escapeHtml(new Date(ev.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(changed||"Изменения")}</td><td>${escapeHtml(ev.reason||"—")}</td></tr>`;
       }).join("")||'<tr><td colspan="3">Изменений пока нет.</td></tr>';
       cardPanel.innerHTML=`
-        <div class="users-heading"><div><h2>Карточка сотрудника</h2><p class="page-desc">${escapeHtml([person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" "))} · ${escapeHtml(employee.employee_number||"")}</p></div><button type="button" class="logout" id="hr-card-close">Закрыть карточку</button></div>
+        <div class="users-heading"><div><h2>Карточка сотрудника</h2><p class="page-desc">${escapeHtml([person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" "))} · ${escapeHtml(employee.employee_number||"")}</p></div><div class="org-actions"><button type="button" class="logout" id="hr-export-card">Скачать Excel</button><button type="button" class="logout" id="hr-card-close">Закрыть карточку</button></div></div>
         <form id="hr-card-form" class="org-form">
           <h3>Личные данные</h3>${inputHtml}
           <h3>Кадровые примечания</h3><div class="field"><label for="hr-card-notes">Примечания</label><textarea id="hr-card-notes" name="notes" rows="3">${escapeHtml(employee.notes||"")}</textarea></div>
@@ -696,6 +698,7 @@
         <h3>История изменений личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
         <p class="page-desc">Изменения сохраняются с предыдущими и новыми значениями в кадровой истории. Полная карточка доступна только сотрудникам с групповыми HR-правами.</p>`;
       document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
+      document.getElementById("hr-export-card").addEventListener("click",()=>exportEmployeeWorkbook(employee));
       document.getElementById("hr-card-form").addEventListener("submit",async event=>{
         event.preventDefault();
         const form=event.currentTarget,button=document.getElementById("hr-card-save"),message=document.getElementById("hr-card-message");
@@ -767,9 +770,56 @@
         });
       });
     }
+    function ensureExcelLibrary() {
+      if (!window.XLSX) { alert("Не удалось загрузить компонент Excel. Обновите страницу и попробуйте ещё раз."); return false; }
+      return true;
+    }
+    function addWorksheet(workbook, rows, name) {
+      const sheet=window.XLSX.utils.json_to_sheet(rows.length?rows:[{"Данные":"Нет данных"}]);
+      window.XLSX.utils.book_append_sheet(workbook,sheet,name);
+    }
+    function saveWorkbook(workbook,filename) { window.XLSX.writeFile(workbook,filename); }
+    function safeFilename(value) {
+      return String(value||"employee").replace(/[\\/:*?"<>|]+/g,"_").replace(/\\s+/g,"_").slice(0,80);
+    }
+    function exportEmployeeWorkbook(employee) {
+      if(!ensureExcelLibrary()) return;
+      const person=employee.person||{};
+      const labels={family_name:"Фамилия",given_name:"Имя",middle_name:"Отчество",birth_date:"Дата рождения",tax_id:"РНОКПП / ИНН",gender:"Пол",id_document_type:"Тип документа",id_document_series:"Серия документа",id_document_number:"Номер документа",id_document_issuer:"Кем выдан",id_document_issue_date:"Дата выдачи",phone_primary:"Основной телефон",phone_additional:"Дополнительный телефон",email:"Электронная почта",registration_address:"Адрес регистрации",actual_address:"Фактический адрес"};
+      const profileRows=[{Поле:"Табельный номер",Значение:employee.employee_number||""},{Поле:"Статус карточки",Значение:employee.status||""},...Object.entries(labels).map(([key,label])=>({Поле:label,Значение:person[key]??""})),{Поле:"Кадровые примечания",Значение:employee.notes||""}];
+      const employmentRows=(employee.employments||[]).map(e=>({Компания:e.company_name||"",Подразделение:e.organizational_unit_name||"",Должность:e.position_name||"",Штатная_позиция:e.staffing_position_name||"",Доля_ставки:e.staffing_fraction??"",Тип_занятости:e.employment_type||"",Статус:e.status||"",Дата_начала:e.start_date||"",Дата_окончания:e.end_date||"",Номер_приказа:e.hiring_order_number||"",Дата_приказа:e.hiring_order_date||"",Номер_договора:e.employment_contract_number||"",Дата_договора:e.employment_contract_date||"",Срок_договора:e.employment_contract_end_date||"",График:e.work_schedule||"",Оклад:employee.can_view_compensation?(e.salary_amount??""):"Нет права просмотра",Валюта:employee.can_view_compensation?(e.salary_currency||""):""}));
+      const employmentHistoryRows=(employee.employment_history||[]).map(ev=>({Дата_действия:ev.effective_date||"",Событие:ev.event_type||"",Причина:ev.reason||"",Предыдущие_значения:JSON.stringify(ev.old_values||{}),Новые_значения:JSON.stringify(ev.new_values||{})}));
+      const personalHistoryRows=(employee.personal_history||[]).map(ev=>({Дата:ev.created_at||"",Причина:ev.reason||"",Предыдущие_значения:JSON.stringify(ev.old_values||{}),Новые_значения:JSON.stringify(ev.new_values||{})}));
+      const workbook=window.XLSX.utils.book_new();
+      addWorksheet(workbook,profileRows,"Карточка");
+      addWorksheet(workbook,employmentRows,"Трудоустройства");
+      addWorksheet(workbook,employmentHistoryRows,"История работы");
+      addWorksheet(workbook,personalHistoryRows,"История личных данных");
+      const name=[person.family_name,person.given_name,person.middle_name].filter(Boolean).join("_")||employee.employee_number||"employee";
+      saveWorkbook(workbook,"NEXUS_Сотрудник_"+safeFilename(name)+".xlsx");
+    }
+    function exportEmployeesWorkbook() {
+      if(!ensureExcelLibrary()) return;
+      const employees=window.__nexusHrEmployeesForExport||[];
+      const rows=employees.map(item=>{
+        const employments=item.employments||[];
+        return {Табельный_номер:item.employee_number||"",Фамилия:item.family_name||"",Имя:item.given_name||"",Отчество:item.middle_name||"",Статус:item.status==="active"?"Активен":item.status==="archived"?"В архиве":"Неактивен",Компании:[...new Set(employments.map(e=>e.company_name).filter(Boolean))].join("; "),Подразделения:[...new Set(employments.map(e=>e.organizational_unit_name).filter(Boolean))].join("; "),Должности:[...new Set(employments.map(e=>e.position_name).filter(Boolean))].join("; "),Количество_трудоустройств:employments.length};
+      });
+      const workbook=window.XLSX.utils.book_new();
+      addWorksheet(workbook,rows,"Сотрудники");
+      saveWorkbook(workbook,"NEXUS_Полный_список_сотрудников.xlsx");
+    }
+    document.getElementById("hr-export-all").addEventListener("click",exportEmployeesWorkbook);
     document.getElementById("hr-result").addEventListener("click",event=>{
-      const button=event.target.closest(".hr-open-card");
+      const button=event.target.closest(".hr-open-card"),exportButton=event.target.closest(".hr-export-one");
       if(button) void openEmployeeCard(button.dataset.id);
+      if(exportButton) void (async()=>{
+        exportButton.disabled=true;
+        const {data,error}=await client.functions.invoke("hr-employee-card",{body:{action:"get",tenant_id:tenant.id,employee_id:exportButton.dataset.id}});
+        exportButton.disabled=false;
+        if(error||!data?.success){alert(data?.error||"Нет прав на выгрузку полной карточки сотрудника.");return;}
+        exportEmployeeWorkbook(data.employee);
+      })();
     });
     document.getElementById("hr-refresh").addEventListener("click", loadEmployees);
     const editor = document.getElementById("hr-editor");
