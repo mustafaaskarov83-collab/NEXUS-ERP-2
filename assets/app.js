@@ -371,7 +371,7 @@
     if (!content) return;
     content.innerHTML = `
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
-      <div class="users-heading"><div><h1 class="page-title">Организационная структура</h1><p class="page-desc">Подразделения группы и иерархия управления.</p></div><button class="primary invite-toggle" id="org-new">Добавить подразделение</button></div>
+      <div class="users-heading"><div><h1 class="page-title">Организационная структура</h1><p class="page-desc">Подразделения, должности и аналитические параметры группы.</p></div><div class="org-actions"><button class="logout" id="org-import-toggle">Импорт Excel</button><button class="primary invite-toggle" id="org-new">Добавить подразделение</button></div></div>
       <section class="invite-panel" id="org-editor" hidden>
         <h2 id="org-editor-title">Новое подразделение</h2>
         <form id="org-form" class="org-form">
@@ -383,6 +383,16 @@
           <div class="field"><label for="org-parent">Родительское подразделение</label><select id="org-parent" name="parent_unit_id"><option value="">Без родителя — верхний уровень</option></select></div>
           <div class="org-actions"><button class="primary" type="submit" id="org-save">Сохранить</button><button class="logout" type="button" id="org-cancel">Отмена</button><span class="message" id="org-message"></span></div>
         </form>
+      </section>
+      <section class="invite-panel" id="org-import-panel" hidden>
+        <h2>Импорт оргструктуры из Excel</h2>
+        <p class="page-desc">Поддерживаются колонки «Посада», «Відділ», «Код відділу», «Проект», «Регіон», «Місто». Сначала появится предварительный просмотр. Карточки сотрудников не создаются.</p>
+        <div class="org-form">
+          <div class="field"><label for="org-import-company">Компания</label><select id="org-import-company" required><option value="">Выберите компанию</option></select></div>
+          <div class="field"><label for="org-import-file">Файл Excel</label><input id="org-import-file" type="file" accept=".xlsx,.xls" /></div>
+        </div>
+        <div id="org-import-preview" class="users-result"><p class="page-desc">Выберите Excel-файл для проверки.</p></div>
+        <div class="org-actions"><button class="primary" type="button" id="org-import-commit" disabled>Импортировать данные</button><button class="logout" type="button" id="org-import-cancel">Закрыть</button><span class="message" id="org-import-message"></span></div>
       </section>
       <section class="users-panel"><div class="users-toolbar"><h2>Подразделения</h2><button class="logout" id="org-refresh">Обновить</button></div><div id="org-result" class="users-result"><p class="page-desc">Загрузка…</p></div></section>`;
     const editor=document.getElementById("org-editor");
@@ -407,6 +417,85 @@
       if(error||!data?.success)throw new Error(data?.error||"Операция не выполнена");
       return data;
     };
+    const importPanel=document.getElementById("org-import-panel");
+    const importPreview=document.getElementById("org-import-preview");
+    const importCommit=document.getElementById("org-import-commit");
+    const importCompany=document.getElementById("org-import-company");
+    importCompany.innerHTML='<option value="">Выберите компанию</option>'+companies.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join("");
+    let importRows=[],importHash="",importFileName="";
+    const normalizeImportHeader=value=>String(value??"").toLowerCase().replace(/[\s_().-]+/g," ").trim();
+    const importAliases={
+      position:["посада","должность","position"],
+      department:["відділ","отдел","department"],
+      turkish_department_code:["код відділу","код отдела","код отдела для турции","department code"],
+      project_name:["проект","название проекта для турции","назва проекту","project"],
+      region:["регіон","регион","region"],
+      city:["місто","город","city"]
+    };
+    function previewOrgImport(rows){
+      const errors=rows.filter(r=>!r.department||!r.position);
+      const departments=new Set(rows.map(r=>r.department).filter(Boolean));
+      const positions=new Set(rows.map(r=>r.position).filter(Boolean));
+      let html='<div class="notice">Строк: <strong>'+rows.length+'</strong> · Отделов: <strong>'+departments.size+'</strong> · Должностей: <strong>'+positions.size+'</strong> · Ошибок: <strong>'+errors.length+'</strong></div>';
+      if(errors.length)html+='<p class="message">Есть строки без отдела или должности. Исправьте Excel перед импортом.</p>';
+      html+='<div class="table-wrap"><table class="users-table"><thead><tr><th>Строка Excel</th><th>Отдел</th><th>Должность</th><th>Код отдела</th><th>Проект</th><th>Регион</th><th>Город</th></tr></thead><tbody>';
+      rows.slice(0,20).forEach(r=>{html+='<tr><td>'+r.source_row_number+'</td><td>'+escapeHtml(r.department||"—")+'</td><td>'+escapeHtml(r.position||"—")+'</td><td>'+escapeHtml(r.turkish_department_code||"—")+'</td><td>'+escapeHtml(r.project_name||"—")+'</td><td>'+escapeHtml(r.region||"—")+'</td><td>'+escapeHtml(r.city||"—")+'</td></tr>';});
+      html+='</tbody></table></div><p class="page-desc">Показаны первые '+Math.min(20,rows.length)+' строк. Все '+rows.length+' строк будут обработаны; повторяющиеся строки сохраняются.</p>';
+      importPreview.innerHTML=html;
+      importCommit.disabled=!rows.length||errors.length>0||!importCompany.value;
+    }
+    document.getElementById("org-import-toggle").addEventListener("click",()=>{importPanel.hidden=!importPanel.hidden;});
+    document.getElementById("org-import-cancel").addEventListener("click",()=>{importPanel.hidden=true;});
+    importCompany.addEventListener("change",()=>{if(importRows.length)previewOrgImport(importRows);});
+    document.getElementById("org-import-file").addEventListener("change",async event=>{
+      const file=event.target.files?.[0];importRows=[];importHash="";importFileName=file?.name||"";importCommit.disabled=true;
+      if(!file){importPreview.innerHTML='<p class="page-desc">Выберите Excel-файл.</p>';return;}
+      try{
+        if(!window.XLSX)throw new Error("Не подключена библиотека чтения Excel.");
+        const bytes=await file.arrayBuffer();
+        const workbook=XLSX.read(bytes,{type:"array",cellDates:false});
+        const sheet=workbook.Sheets[workbook.SheetNames[0]];
+        if(!sheet)throw new Error("В файле не найден лист с данными.");
+        const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
+        let headerIndex=-1,map={};
+        for(let i=0;i<Math.min(matrix.length,15);i++){
+          const normalized=matrix[i].map(normalizeImportHeader),candidate={};
+          Object.entries(importAliases).forEach(([field,aliases])=>{const index=normalized.findIndex(v=>aliases.includes(v));if(index>=0)candidate[field]=index;});
+          if(candidate.position!==undefined&&candidate.department!==undefined){headerIndex=i;map=candidate;break;}
+        }
+        if(headerIndex<0)throw new Error("Не найдены обязательные колонки «Посада» и «Відділ».");
+        importRows=matrix.slice(headerIndex+1).map((cells,index)=>({
+          source_row_number:headerIndex+index+2,
+          position:String(cells[map.position]??"").trim(),
+          department:String(cells[map.department]??"").trim(),
+          turkish_department_code:map.turkish_department_code===undefined?"":String(cells[map.turkish_department_code]??"").trim(),
+          project_name:map.project_name===undefined?"":String(cells[map.project_name]??"").trim(),
+          region:map.region===undefined?"":String(cells[map.region]??"").trim(),
+          city:map.city===undefined?"":String(cells[map.city]??"").trim()
+        })).filter(r=>r.position||r.department||r.turkish_department_code||r.project_name||r.region||r.city);
+        const digest=await crypto.subtle.digest("SHA-256",bytes);
+        importHash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+        if(!importRows.length)throw new Error("В файле нет строк с данными.");
+        previewOrgImport(importRows);
+        document.getElementById("org-import-message").textContent="Файл прочитан. Проверьте предварительный просмотр.";
+      }catch(error){importPreview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';document.getElementById("org-import-message").textContent="";}
+    });
+    importCommit.addEventListener("click",async()=>{
+      const companyId=importCompany.value;
+      if(!companyId||!importRows.length||!importHash)return;
+      importCommit.disabled=true;importCommit.textContent="Импорт…";
+      document.getElementById("org-import-message").textContent="";
+      try{
+        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,company_id:companyId,file_name:importFileName,file_hash:importHash,rows:importRows}});
+        if(error||!data?.success)throw new Error(data?.error||error?.message||"Импорт не выполнен.");
+        const msg=data.already_imported
+          ?"Этот файл уже импортировался ранее. Записей: "+data.imported_rows+"."
+          :"Импорт завершён. Строк: "+data.imported_rows+"; создано отделов: "+data.departments_created+"; должностей: "+data.positions_created+". Карточки сотрудников не создавались.";
+        document.getElementById("org-import-message").textContent=msg;
+        await loadOrg();
+      }catch(error){document.getElementById("org-import-message").textContent=error.message;}
+      finally{importCommit.textContent="Импортировать данные";importCommit.disabled=false;}
+    });
     const depthOf=(unit)=>{
       let depth=0,parent=unit.parent_unit_id,seen=new Set([unit.id]);
       while(parent&&depth<20&&!seen.has(parent)){seen.add(parent);const p=units.find(x=>x.id===parent);if(!p)break;depth++;parent=p.parent_unit_id;}
