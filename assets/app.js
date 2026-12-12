@@ -650,6 +650,8 @@
           }).join("")||'<p class="page-desc">Нет трудоустройств.</p>'}
           <h4>Документы</h4>
           ${militaryDocuments.length?'<ul>'+militaryDocuments.map(d=>'<li>'+escapeHtml(d.file_name)+' · <a href="'+escapeHtml(d.url)+'" target="_blank" rel="noopener">Открыть</a></li>').join("")+'</ul>':'<p class="page-desc">Документы не загружены.</p>'}
+          <h4>История изменений</h4>
+          ${militaryData.history?.length?'<ul>'+militaryData.history.map(ev=>'<li>'+escapeHtml(new Date(ev.created_at).toLocaleString("ru-RU"))+' · '+escapeHtml(({profile_updated:"Изменены сведения",employment_check_updated:"Обновлена проверка",document_uploaded:"Загружен документ"}[ev.event_type]||ev.event_type))+' · '+escapeHtml(ev.reason||"")+'</li>').join("")+'</ul>':'<p class="page-desc">История пока пуста.</p>'}
           ${militaryData.can_manage?`<form id="hr-military-upload-form" class="org-form">
             <div class="field"><label>Тестовый файл (PDF/JPG/PNG, до 2 МБ)</label><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required></div>
             <div class="field"><label>Вид</label><select name="document_kind"><option value="e_vod">Электронный ВОД</option><option value="paper_vod">Бумажный ВОД</option><option value="other">Другой</option></select></div>
