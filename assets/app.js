@@ -777,6 +777,7 @@
       const units = employmentOptions.organizational_units || [];
       const positions = employmentOptions.positions || [];
       const staffingPositions = employmentOptions.staffing_positions || [];
+      const orgStructureOptions = employmentOptions.org_structure_options || [];
       const scopedOptions = (items, companyId, selectedId) => {
         const filtered = items.filter(item => !item.company_id || item.company_id === companyId);
         return '<option value="">Не выбрано</option>' + filtered.map(item => `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
@@ -785,6 +786,12 @@
         const companyOptions = (tenant.companies || []).map(c => `<option value="${escapeHtml(c.id)}" ${e.company_id === c.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("");
         const unitOptions = scopedOptions(units, e.company_id, e.organizational_unit_id);
         const positionOptions = scopedOptions(positions, e.company_id, e.position_id);
+        const orgOptionOptions = '<option value="">Не выбрано</option>' + orgStructureOptions
+          .filter(option => option.company_id === e.company_id)
+          .map(option => {
+            const label = [option.department_name,option.position_name,option.turkish_department_code&&("Код: "+option.turkish_department_code),option.project_name,option.region,option.city].filter(Boolean).join(" · ");
+            return '<option value="'+escapeHtml(option.id)+'" '+(e.org_structure_option_id===option.id?'selected':'')+'>'+escapeHtml(label||"Вариант оргструктуры")+'</option>';
+          }).join("");
         const staffingOptions = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
           .filter(sp => sp.company_id === e.company_id && (Number(sp.vacant_units) > 0 || sp.id === e.staffing_position_id))
           .map(sp => {
@@ -806,6 +813,7 @@
             <h4>${escapeHtml(e.company_name || "Трудоустройство")} · ${escapeHtml(employee.employee_number || "")}</h4>
             <form class="org-form hr-employment-form" data-employment-id="${escapeHtml(e.id)}">
               <div class="field"><label>Компания</label><select name="company_id" class="hr-employment-company" required>${companyOptions}</select></div>
+              <div class="field"><label>Вариант оргструктуры и аналитики</label><select name="org_structure_option_id" class="hr-employment-org-option">${orgOptionOptions}</select><small class="page-desc">Выбор подставит подразделение и должность, а также сохранит код отдела, проект, регион и город.</small></div>
               <div class="field"><label>Подразделение</label><select name="organizational_unit_id" class="hr-employment-unit">${unitOptions}</select></div>
               <div class="field"><label>Должность</label><select name="position_id" class="hr-employment-position">${positionOptions}</select></div>
               <div class="field"><label>Штатная позиция</label><select name="staffing_position_id" class="hr-employment-staffing">${staffingOptions}</select><small class="page-desc">Выберите позицию из оргструктуры. Код отдела, проект, регион и город будут доступны здесь.</small><small class="page-desc hr-staffing-analytics"></small></div>
@@ -911,6 +919,13 @@
           const companyId = companySelect.value;
           form.querySelector(".hr-employment-unit").innerHTML = scopedOptions(units, companyId, "");
           form.querySelector(".hr-employment-position").innerHTML = scopedOptions(positions, companyId, "");
+          const orgOptionSelect = form.querySelector(".hr-employment-org-option");
+          orgOptionSelect.innerHTML = '<option value="">Не выбрано</option>' + orgStructureOptions
+            .filter(option => option.company_id === companyId)
+            .map(option => {
+              const label = [option.department_name,option.position_name,option.turkish_department_code&&("Код: "+option.turkish_department_code),option.project_name,option.region,option.city].filter(Boolean).join(" · ");
+              return '<option value="'+escapeHtml(option.id)+'">'+escapeHtml(label||"Вариант оргструктуры")+'</option>';
+            }).join("");
           const staffingSelect = form.querySelector(".hr-employment-staffing");
           staffingSelect.innerHTML = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
             .filter(sp => sp.company_id === companyId && Number(sp.vacant_units) > 0)
@@ -921,11 +936,28 @@
             }).join("");
         });
       });
+      cardPanel.querySelectorAll(".hr-employment-org-option").forEach(optionSelect => {
+        optionSelect.addEventListener("change", () => {
+          const form = optionSelect.closest(".hr-employment-form");
+          const selected = orgStructureOptions.find(option => option.id === optionSelect.value);
+          if (!selected) {
+            const analytics = form.querySelector(".hr-staffing-analytics");
+            if (analytics) analytics.textContent = "";
+            return;
+          }
+          if (selected.organizational_unit_id) form.querySelector(".hr-employment-unit").value = selected.organizational_unit_id;
+          if (selected.position_id) form.querySelector(".hr-employment-position").value = selected.position_id;
+          form.querySelector(".hr-employment-staffing").value = "";
+          const analytics = form.querySelector(".hr-staffing-analytics");
+          if (analytics) analytics.textContent = [selected.turkish_department_code&&("Код отдела: "+selected.turkish_department_code),selected.project_name&&("Проект: "+selected.project_name),selected.region&&("Регион: "+selected.region),selected.city&&("Город: "+selected.city)].filter(Boolean).join(" · ");
+        });
+      });
       cardPanel.querySelectorAll(".hr-employment-staffing").forEach(staffingSelect => {
         staffingSelect.addEventListener("change", () => {
           const form = staffingSelect.closest(".hr-employment-form");
           const selected = staffingPositions.find(sp => sp.id === staffingSelect.value);
           if (!selected) return;
+          form.querySelector(".hr-employment-org-option").value = "";
           form.querySelector(".hr-employment-position").value = selected.position_id;
           form.querySelector(".hr-employment-unit").value = selected.subdivision_unit_id || selected.department_unit_id;
           const analytics=form.querySelector(".hr-staffing-analytics");
