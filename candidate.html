@@ -24,28 +24,45 @@
       <section id="candidate-submit-view">
         <h2>Заявка кандидата</h2>
         <p class="sub">Ознайомтеся зі зразком заяви та переліком документів. Заповніть анкету й додайте підписану заяву та наявні документи.</p>
-        <section class="candidate-docs-panel" aria-labelledby="candidate-docs-title">
-          <h3 id="candidate-docs-title">1. Зразок заяви про прийняття на роботу</h3>
-          <p>Завантажте зразок, заповніть його українською мовою, підпишіть і додайте скан або чітке фото до заявки.</p>
-          <div class="candidate-template-preview">
-            <p class="template-to">Керівнику ______________________________</p>
-            <p>від ____________________________________</p>
-            <p class="template-center"><strong>ЗАЯВА</strong></p>
-            <p>Прошу прийняти мене на роботу до ______________________________ на посаду ______________________________ з «___» ____________ 20___ року.</p>
-            <p>З умовами праці та посадовими обов’язками ознайомлений(а).</p>
-            <p class="template-sign">«___» ____________ 20___ року&nbsp;&nbsp;&nbsp;&nbsp; Підпис: ______________</p>
-          </div>
-          <div class="candidate-template-actions"><button class="secondary" id="download-candidate-template" type="button">Завантажити зразок заяви</button><button class="logout" id="print-candidate-template" type="button">Друкувати / зберегти PDF</button></div>
-          <h3>2. Які документи підготувати</h3>
-          <ul class="candidate-doc-list">
-            <li><strong>Заява про прийняття на роботу</strong> — заповнена та підписана.</li>
-            <li><strong>Документ, що посвідчує особу</strong> — копія або скан, якщо його запитує роботодавець на відповідному етапі оформлення.</li>
-            <li><strong>РНОКПП</strong> — копія документа про реєстраційний номер облікової картки платника податків, якщо застосовується.</li>
-            <li><strong>Документи про освіту або кваліфікацію</strong> — якщо вони потрібні для обраної посади.</li>
-            <li><strong>Документи про досвід роботи / стаж</strong> — за наявності та якщо потрібні для посади.</li>
-            <li><strong>Інші документи</strong> — лише якщо їх окремо попросить відділ кадрів відповідно до посади та законодавства.</li>
-          </ul>
-          <p class="candidate-doc-note">Перелік попередній: точний комплект залежить від посади та вимог законодавства. Не надсилайте зайвих або чутливих документів через тестову форму.</p>
+        <section class="candidate-docs-panel" aria-label="Документи для працевлаштування">
+          <h3>Документи, які потрібно підготувати</h3>
+          <p class="candidate-docs-intro">Підготуйте файли за цим переліком. Натисніть на пункт, щоб переглянути пояснення або зразок.</p>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">1</span><span class="candidate-doc-name">Резюме</span><span class="candidate-doc-required">Обов’язково</span></summary>
+            <div class="candidate-doc-detail">Додайте актуальне резюме: досвід роботи, освіта, навички та контактна інформація. Підійде PDF або чітке фото документа.</div>
+          </details>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">2</span><span class="candidate-doc-name">Заява про прийняття на роботу</span><span class="candidate-doc-required">Обов’язково</span></summary>
+            <div class="candidate-doc-detail">
+              <p>Перегляньте зразок, заповніть заяву українською мовою, підпишіть та додайте її скан або чітке фото.</p>
+              <div class="candidate-template-preview">
+                <p class="template-to">Керівнику ______________________________</p>
+                <p>від ____________________________________</p>
+                <p class="template-center"><strong>ЗАЯВА</strong></p>
+                <p>Прошу прийняти мене на роботу до ______________________________ на посаду ______________________________ з «___» ____________ 20___ року.</p>
+                <p>З умовами праці та посадовими обов’язками ознайомлений(а).</p>
+                <p class="template-sign">«___» ____________ 20___ року<br>Підпис: __________________</p>
+              </div>
+              <div class="candidate-template-actions"><button class="secondary" id="download-candidate-template" type="button">Завантажити зразок</button><button class="logout" id="print-candidate-template" type="button">Друкувати / зберегти PDF</button></div>
+            </div>
+          </details>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">3</span><span class="candidate-doc-name">Документ, що посвідчує особу</span><span class="candidate-doc-required optional">За запитом</span></summary>
+            <div class="candidate-doc-detail">Копія документа, що посвідчує особу, надається на відповідному етапі оформлення, якщо це необхідно. Не надсилайте її через тестовий портал.</div>
+          </details>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">4</span><span class="candidate-doc-name">РНОКПП</span><span class="candidate-doc-required optional">За потреби</span></summary>
+            <div class="candidate-doc-detail">Документ про реєстраційний номер облікової картки платника податків — якщо застосовується та потрібен для оформлення.</div>
+          </details>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">5</span><span class="candidate-doc-name">Документи про освіту та кваліфікацію</span><span class="candidate-doc-required optional">За посадою</span></summary>
+            <div class="candidate-doc-detail">Додавайте, якщо відповідна освіта, посвідчення або кваліфікація потрібні для посади.</div>
+          </details>
+          <details class="candidate-doc-item">
+            <summary><span class="candidate-doc-number">6</span><span class="candidate-doc-name">Документи про стаж та досвід роботи</span><span class="candidate-doc-required optional">За наявності</span></summary>
+            <div class="candidate-doc-detail">Можна додати документи, що підтверджують попередній досвід роботи, якщо вони є та стосуються вакансії.</div>
+          </details>
+          <p class="candidate-doc-note">Точний перелік залежить від посади та законодавчих вимог. Додаткові документи відділ кадрів запросить окремо. Поки портал тестується, використовуйте лише вигадані дані та тестові файли.</p>
         </section>
         <form id="candidate-form">
           <div class="candidate-grid">
