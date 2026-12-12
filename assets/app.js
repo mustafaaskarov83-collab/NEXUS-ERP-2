@@ -433,16 +433,17 @@
       city:["місто","город","city"]
     };
     function previewOrgImport(rows){
-      const errors=rows.filter(r=>!r.department||!r.position);
       const departments=new Set(rows.map(r=>r.department).filter(Boolean));
       const positions=new Set(rows.map(r=>r.position).filter(Boolean));
-      let html='<div class="notice">Строк: <strong>'+rows.length+'</strong> · Отделов: <strong>'+departments.size+'</strong> · Должностей: <strong>'+positions.size+'</strong> · Ошибок: <strong>'+errors.length+'</strong></div>';
-      if(errors.length)html+='<p class="message">Есть строки без отдела или должности. Исправьте Excel перед импортом.</p>';
+      const mapped=rows.filter(r=>r.department&&r.position).length;
+      const catalogOnly=rows.filter(r=>(r.department&&!r.position)||(!r.department&&r.position)).length;
+      let html='<div class="notice">Строк: <strong>'+rows.length+'</strong> · Подразделений: <strong>'+departments.size+'</strong> · Должностей: <strong>'+positions.size+'</strong> · Связанных строк: <strong>'+mapped+'</strong> · Отдельных значений: <strong>'+catalogOnly+'</strong></div>';
+      html+='<p class="page-desc">Пустой отдел или должность допустимы: такие строки пополняют соответствующий справочник. Штатные ставки и карточки сотрудников не создаются.</p>';
       html+='<div class="table-wrap"><table class="users-table"><thead><tr><th>Строка Excel</th><th>Отдел</th><th>Должность</th><th>Код отдела</th><th>Проект</th><th>Регион</th><th>Город</th></tr></thead><tbody>';
       rows.slice(0,20).forEach(r=>{html+='<tr><td>'+r.source_row_number+'</td><td>'+escapeHtml(r.department||"—")+'</td><td>'+escapeHtml(r.position||"—")+'</td><td>'+escapeHtml(r.turkish_department_code||"—")+'</td><td>'+escapeHtml(r.project_name||"—")+'</td><td>'+escapeHtml(r.region||"—")+'</td><td>'+escapeHtml(r.city||"—")+'</td></tr>';});
       html+='</tbody></table></div><p class="page-desc">Показаны первые '+Math.min(20,rows.length)+' строк. Все '+rows.length+' строк будут обработаны; повторяющиеся строки сохраняются.</p>';
       importPreview.innerHTML=html;
-      importCommit.disabled=!rows.length||errors.length>0||!importCompany.value;
+      importCommit.disabled=!rows.length||!importCompany.value;
     }
     document.getElementById("org-import-toggle").addEventListener("click",()=>{importPanel.hidden=!importPanel.hidden;});
     document.getElementById("org-import-cancel").addEventListener("click",()=>{importPanel.hidden=true;});
@@ -490,7 +491,7 @@
         if(error||!data?.success)throw new Error(data?.error||error?.message||"Импорт не выполнен.");
         const msg=data.already_imported
           ?"Этот файл уже импортировался ранее. Записей: "+data.imported_rows+"."
-          :"Импорт завершён. Строк: "+data.imported_rows+"; создано отделов: "+data.departments_created+"; должностей: "+data.positions_created+". Карточки сотрудников не создавались.";
+          :"Импорт завершён. Строк: "+data.imported_rows+"; создано отделов: "+data.departments_created+"; должностей: "+data.positions_created+"; вариантов связей: "+(data.options_created??data.options??0)+". Штатные ставки и карточки сотрудников не создавались.";
         document.getElementById("org-import-message").textContent=msg;
         await loadOrg();
       }catch(error){document.getElementById("org-import-message").textContent=error.message;}
