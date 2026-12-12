@@ -24,12 +24,23 @@
       <section id="candidate-submit-view">
         <h2>Заявка кандидата</h2>
         <p class="sub">Ознайомтеся зі зразком заяви та переліком документів. Заповніть анкету й додайте підписану заяву та наявні документи.</p>
+        <form id="candidate-form">
+          <div class="candidate-grid">
+            <div class="field"><label for="family-name">Прізвище *</label><input id="family-name" name="family_name" maxlength="160" autocomplete="family-name" required></div>
+            <div class="field"><label for="given-name">Ім’я *</label><input id="given-name" name="given_name" maxlength="160" autocomplete="given-name" required></div>
+            <div class="field"><label for="middle-name">По батькові</label><input id="middle-name" name="middle_name" maxlength="160"></div>
+            <div class="field"><label for="contact-email">Електронна пошта *</label><input id="contact-email" name="contact_email" type="email" maxlength="254" autocomplete="email" required></div>
+            <div class="field"><label for="contact-phone">Телефон</label><input id="contact-phone" name="contact_phone" type="tel" maxlength="64" autocomplete="tel"></div>
+            <div class="field"><label for="desired-position">На яку посаду претендуєте?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
+          </div>
+          <div class="field"><label for="message">Коротко про себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
         <section class="candidate-docs-panel" aria-label="Документи для працевлаштування">
           <h3>Документи, які потрібно підготувати</h3>
-          <p class="candidate-docs-intro">Підготуйте файли за цим переліком. Натисніть на пункт, щоб переглянути пояснення або зразок.</p>
+          <p class="candidate-docs-intro">Розкрийте потрібний пункт і додайте відповідний файл. Резюме та підписана заява обов’язкові.</p>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">1</span><span class="candidate-doc-name">Резюме</span><span class="candidate-doc-required">Обов’язково</span></summary>
-            <div class="candidate-doc-detail">Додайте актуальне резюме: досвід роботи, освіта, навички та контактна інформація. Підійде PDF або чітке фото документа.</div>
+            <div class="candidate-doc-detail">Додайте актуальне резюме: досвід роботи, освіта, навички та контактна інформація. Підійде PDF або чітке фото документа.
+              <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="resume" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="resume">Файл не вибрано</span></div>
           </details>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">2</span><span class="candidate-doc-name">Заява про прийняття на роботу</span><span class="candidate-doc-required">Обов’язково</span></summary>
@@ -45,42 +56,33 @@
               </div>
               <div class="candidate-template-actions"><button class="secondary" id="download-candidate-template" type="button">Завантажити зразок</button><button class="logout" id="print-candidate-template" type="button">Друкувати / зберегти PDF</button></div>
               <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="signed_application" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="signed_application">Файл не вибрано</span>
+              
 
             </div>
           </details>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">3</span><span class="candidate-doc-name">Документ, що посвідчує особу</span><span class="candidate-doc-required optional">За запитом</span></summary>
-            <div class="candidate-doc-detail">Копія документа, що посвідчує особу, надається на відповідному етапі оформлення, якщо це необхідно. Не надсилайте її через тестовий портал.</div>
+            <div class="candidate-doc-detail">Копія документа, що посвідчує особу, надається на відповідному етапі оформлення, якщо це необхідно. Не надсилайте справжні документи через тестовий портал; використовуйте лише вигаданий файл.
+              <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="identity_document" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="identity_document">Файл не вибрано</span></div>
           </details>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">4</span><span class="candidate-doc-name">РНОКПП</span><span class="candidate-doc-required optional">За потреби</span></summary>
-            <div class="candidate-doc-detail">Документ про реєстраційний номер облікової картки платника податків — якщо застосовується та потрібен для оформлення.</div>
+            <div class="candidate-doc-detail">Документ про реєстраційний номер облікової картки платника податків — якщо застосовується та потрібен для оформлення.
+              <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="tax_number" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="tax_number">Файл не вибрано</span></div>
           </details>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">5</span><span class="candidate-doc-name">Документи про освіту та кваліфікацію</span><span class="candidate-doc-required optional">За посадою</span></summary>
-            <div class="candidate-doc-detail">Додавайте, якщо відповідна освіта, посвідчення або кваліфікація потрібні для посади.</div>
+            <div class="candidate-doc-detail">Додавайте, якщо відповідна освіта, посвідчення або кваліфікація потрібні для посади.
+              <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="education" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="education">Файл не вибрано</span></div>
           </details>
           <details class="candidate-doc-item">
             <summary><span class="candidate-doc-number">6</span><span class="candidate-doc-name">Документи про стаж та досвід роботи</span><span class="candidate-doc-required optional">За наявності</span></summary>
-            <div class="candidate-doc-detail">Можна додати документи, що підтверджують попередній досвід роботи, якщо вони є та стосуються вакансії.</div>
+            <div class="candidate-doc-detail">Можна додати документи, що підтверджують попередній досвід роботи, якщо вони є та стосуються вакансії.
+              <label class="candidate-file-button">＋ Додати файл<input class="candidate-document-input" type="file" data-document-type="work_experience" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><span class="candidate-selected-file" data-file-label="work_experience">Файл не вибрано</span></div>
           </details>
           <p class="candidate-doc-note">Точний перелік залежить від посади та законодавчих вимог. Додаткові документи відділ кадрів запросить окремо. Поки портал тестується, використовуйте лише вигадані дані та тестові файли.</p>
         </section>
-        <form id="candidate-form">
-          <div class="candidate-grid">
-            <div class="field"><label for="family-name">Прізвище *</label><input id="family-name" name="family_name" maxlength="160" autocomplete="family-name" required></div>
-            <div class="field"><label for="given-name">Ім’я *</label><input id="given-name" name="given_name" maxlength="160" autocomplete="given-name" required></div>
-            <div class="field"><label for="middle-name">По батькові</label><input id="middle-name" name="middle_name" maxlength="160"></div>
-            <div class="field"><label for="contact-email">Електронна пошта *</label><input id="contact-email" name="contact_email" type="email" maxlength="254" autocomplete="email" required></div>
-            <div class="field"><label for="contact-phone">Телефон</label><input id="contact-phone" name="contact_phone" type="tel" maxlength="64" autocomplete="tel"></div>
-            <div class="field"><label for="desired-position">На яку посаду претендуєте?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
-          </div>
-          <div class="field"><label for="message">Коротко про себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
-          <div class="field">
-            <label for="candidate-files">Підписана заява та документи (PDF, JPG, PNG; до 2 МБ кожен, максимум 6 файлів)</label>
-            <input id="candidate-files" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple>
-            <small class="candidate-hint">Додайте підписану заяву та документи, які маєте. Для тестування використовуйте лише вигадані дані й тестові файли.</small>
-          </div>
+          <p class="candidate-hint">Формати: PDF, JPG, PNG. До 2 МБ на файл, максимум 6 файлів загалом.</p>
           <div class="candidate-honeypot" aria-hidden="true"><label>Не заполняйте это поле<input name="website" tabindex="-1" autocomplete="off"></label></div>
           <label class="candidate-consent"><input id="consent" type="checkbox" required><span>Підтверджую згоду на обробку даних, зазначених у цій тестовій заявці, з метою перевірки роботи порталу.</span></label>
           <button class="primary" id="candidate-submit" type="submit">Надіслати заявку</button>
