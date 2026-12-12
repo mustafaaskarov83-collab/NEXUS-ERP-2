@@ -780,7 +780,7 @@
     }
     function saveWorkbook(workbook,filename) { window.XLSX.writeFile(workbook,filename); }
     function safeFilename(value) {
-      return String(value||"employee").replace(/[\\/:*?"<>|]+/g,"_").replace(/\\s+/g,"_").slice(0,80);
+      return String(value||"employee").replace(/[\\/:*?"<>|]+/g,"_").replace(/\s+/g,"_").slice(0,80);
     }
     function exportEmployeeWorkbook(employee) {
       if(!ensureExcelLibrary()) return;
