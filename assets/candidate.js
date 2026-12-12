@@ -7,7 +7,7 @@
   const message = $("candidate-message");
   const submit = $("candidate-submit");
   const success = $("candidate-success");
-  const accessToken = new URLSearchParams(location.search).get("access");
+  const accessToken = new URLSearchParams(location.hash.slice(1)).get("access");
   const statuses = {
     submitted: ["Получена", "Заявка поступила в HR и ожидает рассмотрения."],
     in_review: ["На рассмотрении", "Кадровый специалист рассматривает вашу заявку."],
@@ -81,7 +81,7 @@
     try {
       const { data: result, error } = await client.functions.invoke("candidate-portal", { body });
       if (error || !result?.success) throw new Error(result?.error || "Не удалось отправить заявку.");
-      const link = location.origin + location.pathname + "?access=" + encodeURIComponent(result.access_token);
+      const link = location.origin + location.pathname + "#access=" + encodeURIComponent(result.access_token);
       history.replaceState({}, "", link);
       form.hidden = true;
       success.hidden = false;
