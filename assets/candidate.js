@@ -9,12 +9,27 @@
   const success = $("candidate-success");
   const accessToken = new URLSearchParams(location.hash.slice(1)).get("access");
   const statuses = {
-    submitted: ["Получена", "Заявка поступила в HR и ожидает рассмотрения."],
-    in_review: ["На рассмотрении", "Кадровый специалист рассматривает вашу заявку."],
-    documents_requested: ["Требуются дополнительные документы", "Пожалуйста, ознакомьтесь с сообщением кадрового специалиста."],
-    approved: ["Одобрена", "Ваша заявка одобрена. С вами свяжутся для дальнейшего оформления."],
-    rejected: ["Рассмотрение завершено", "По вашей заявке принято решение. При необходимости свяжитесь с компанией."]
+    submitted: ["Отримана", "Заявку отримано та передано до відділу кадрів."],
+    in_review: ["На розгляді", "Фахівець відділу кадрів розглядає вашу заявку."],
+    documents_requested: ["Потрібні додаткові документи", "Будь ласка, ознайомтеся з повідомленням фахівця відділу кадрів."],
+    approved: ["Схвалена", "Вашу заявку схвалено. З вами зв’яжуться для подальшого оформлення."],
+    rejected: ["Розгляд завершено", "За вашою заявкою ухвалено рішення. За потреби зв’яжіться з компанією."]
   };
+  const templateHtml = `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Заява про прийняття на роботу</title><style>body{font:16px Arial,sans-serif;line-height:1.7;max-width:800px;margin:50px auto;padding:20px;color:#111}.to{text-align:right;margin-bottom:40px}.center{text-align:center;font-weight:bold;margin:45px 0}.sign{margin-top:55px}@media print{body{margin:20mm auto}}</style></head><body><p class="to">Керівнику ______________________________<br>від ____________________________________</p><h2 class="center">ЗАЯВА</h2><p>Прошу прийняти мене на роботу до ______________________________ на посаду ______________________________ з «___» ____________ 20___ року.</p><p>З умовами праці та посадовими обов’язками ознайомлений(а).</p><p class="sign">«___» ____________ 20___ року<br><br>Підпис: __________________</p></body></html>`;
+  function downloadTemplate() {
+    const blob = new Blob(["\\ufeff", templateHtml], {type:"text/html;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href=url; a.download="Zayava_pro_pryiniattia_na_robotu.html"; a.click();
+    URL.revokeObjectURL(url);
+  }
+  function printTemplate() {
+    const win = window.open("", "_blank", "width=850,height=700");
+    if (!win) { alert("Дозвольте відкриття нового вікна для друку зразка."); return; }
+    win.document.open(); win.document.write(templateHtml); win.document.close();
+    win.onload = () => { win.focus(); win.print(); };
+  }
+  $("download-candidate-template")?.addEventListener("click", downloadTemplate);
+  $("print-candidate-template")?.addEventListener("click", printTemplate);
   if (!client) {
     message.textContent = "Портал временно недоступен: не настроено подключение.";
     submit.disabled = true;
@@ -51,7 +66,7 @@
     message.textContent = "";
     success.hidden = true;
     const files = Array.from($("candidate-files").files || []);
-    if (files.length > 3) { message.textContent = "Можно прикрепить не более трёх файлов."; return; }
+    if (files.length > 6) { message.textContent = "Можна додати не більше шести файлів."; return; }
     for (const file of files) {
       if (file.size > 2 * 1024 * 1024) { message.textContent = "Каждый файл должен быть не больше 2 МБ."; return; }
       if (!["application/pdf","image/jpeg","image/png"].includes(file.type)) { message.textContent = "Разрешены только PDF, JPG и PNG."; return; }
