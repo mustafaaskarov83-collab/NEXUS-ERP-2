@@ -891,30 +891,76 @@
       const name=[person.family_name,person.given_name,person.middle_name].filter(Boolean).join("_")||employee.employee_number||"employee";
       window.XLSX.writeFile(workbook,"NEXUS_Карточка_"+safeFilename(name)+".xlsx");
     }
-    function exportEmployeesWorkbook() {
+    async function exportEmployeesWorkbook() {
       if(!ensureExcelLibrary()) return;
       const employees=employeesForExport||[];
+      if(!employees.length) return;
+      const button=document.getElementById("hr-export-all");
+      const originalLabel=button.textContent;
+      button.disabled=true;
       const workbook=makeWorkbook();
-      const registerRows=employees.map(item=>{
-        const emps=item.employments||[];
-        return [item.employee_number||"",[item.family_name,item.given_name,item.middle_name].filter(Boolean).join(" ")||item.display_name||"",
+      const detailed=[];
+      let completed=0, denied=0;
+      button.textContent="Загрузка карточек 0/"+employees.length+"…";
+      const concurrency=4;
+      let cursor=0;
+      async function worker(){
+        while(cursor<employees.length){
+          const index=cursor++;
+          const item=employees[index];
+          try{
+            const {data,error}=await client.functions.invoke("hr-employee-card",{body:{action:"get",tenant_id:tenant.id,employee_id:item.id}});
+            if(error||!data?.success||!data.employee){denied++;detailed[index]={summary:item,full:null};}
+            else detailed[index]={summary:item,full:data.employee};
+          }catch(_){denied++;detailed[index]={summary:item,full:null};}
+          completed++;
+          button.textContent="Загрузка карточек "+completed+"/"+employees.length+"…";
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(concurrency,employees.length)},()=>worker()));
+      button.textContent="Формирование Excel…";
+      const registerRows=detailed.map(record=>{
+        const item=record.summary,full=record.full,person=full?.person||{};
+        const emps=full?.employments||item.employments||[];
+        return [item.employee_number||"",[person.family_name||item.family_name,person.given_name||item.given_name,person.middle_name||item.middle_name].filter(Boolean).join(" ")||item.display_name||"",
           item.status==="active"?"Активен":item.status==="archived"?"В архиве":"Неактивен",
           [...new Set(emps.map(e=>e.company_name).filter(Boolean))].join("; "),
           [...new Set(emps.map(e=>e.organizational_unit_name).filter(Boolean))].join("; "),
           [...new Set(emps.map(e=>e.position_name).filter(Boolean))].join("; "),
-          emps.length,excelDate(item.created_at),excelDate(item.updated_at)];
+          emps.length,excelDate(item.created_at),excelDate(item.updated_at),full?"Полная карточка доступна":"Доступ к подробной карточке ограничен"];
       });
-      makeReportSheet(workbook,"РЕЕСТР СОТРУДНИКОВ","Полный список сотрудников, доступный вашей учётной записи · Сформировано: "+new Date().toLocaleString("ru-RU"),["Табельный номер","ФИО","Статус","Компании","Подразделения","Должности","Количество трудоустройств","Создан","Обновлён"],registerRows,[18,34,16,34,34,34,22,16,16],{sheetName:"Реестр",rowHeight:30});
-      const employmentRows=[];
-      for(const item of employees){
-        const name=[item.family_name,item.given_name,item.middle_name].filter(Boolean).join(" ")||item.display_name||"";
-        for(const e of (item.employments||[])){
-          employmentRows.push([item.employee_number||"",name,e.company_name||"",e.organizational_unit_name||"",e.position_name||"",
-            e.employment_type||"",e.status||"",excelDate(e.start_date),excelDate(e.end_date)]);
+      makeReportSheet(workbook,"РЕЕСТР СОТРУДНИКОВ","Список сотрудников в пределах предоставленных прав · Сформировано: "+new Date().toLocaleString("ru-RU"),["Табельный номер","ФИО","Статус","Компании","Подразделения","Должности","Количество трудоустройств","Создан","Обновлён","Доступность данных"],registerRows,[18,34,16,34,34,34,22,16,16,34],{sheetName:"Реестр",rowHeight:30});
+      const employmentRows=[],personalRows=[],historyRows=[],personalHistoryRows=[];
+      for(const record of detailed){
+        const item=record.summary,full=record.full,person=full?.person||{};
+        const fullName=[person.family_name||item.family_name,person.given_name||item.given_name,person.middle_name||item.middle_name].filter(Boolean).join(" ")||item.display_name||"";
+        if(full){
+          personalRows.push([item.employee_number||"",fullName,excelDate(person.birth_date),person.tax_id||"",person.gender||"",person.id_document_type||"",person.id_document_series||"",person.id_document_number||"",person.id_document_issuer||"",excelDate(person.id_document_issue_date),person.phone_primary||"",person.phone_additional||"",person.email||"",person.registration_address||"",person.actual_address||"",full.notes||""]);
+          for(const ev of(full.employment_history||[])){
+            historyRows.push([item.employee_number||"",fullName,excelDate(ev.effective_date),employeeEventLabels[ev.event_type]||ev.event_type||"",ev.reason||"",translateFieldObject(ev.previous_values),translateFieldObject(ev.new_values),excelDate(ev.created_at)]);
+          }
+          for(const ev of(full.personal_history||[])){
+            personalHistoryRows.push([item.employee_number||"",fullName,excelDate(ev.created_at),ev.reason||"",translateFieldObject(ev.previous_values),translateFieldObject(ev.new_values)]);
+          }
+        } else {
+          personalRows.push([item.employee_number||"",fullName,"","","","","","","","","","","","","",""]);
+        }
+        for(const e of(full?.employments||item.employments||[])){
+          const canRead=!!full?.can_view_compensation&&e.salary_amount!=null;
+          employmentRows.push([item.employee_number||"",fullName,e.company_name||"",e.organizational_unit_name||"",e.position_name||"",
+            e.staffing_position_id||"",e.staffing_fraction??"",e.employment_type||"",e.status||"",excelDate(e.start_date),excelDate(e.end_date),
+            e.hiring_order_number||"",excelDate(e.hiring_order_date),e.employment_contract_number||"",excelDate(e.employment_contract_date),
+            excelDate(e.employment_contract_end_date),e.work_schedule||"",canRead?e.salary_amount:"",canRead?(e.salary_currency||""):""]);
         }
       }
-      makeReportSheet(workbook,"ТРУДОУСТРОЙСТВА СОТРУДНИКОВ","Отдельная строка для каждого трудоустройства сотрудника",["Табельный номер","ФИО","Компания","Подразделение","Должность","Тип занятости","Статус","Дата начала","Дата окончания"],employmentRows,[18,34,28,28,28,18,16,16,16],{sheetName:"Трудоустройства",rowHeight:28});
-      window.XLSX.writeFile(workbook,"NEXUS_Реестр_сотрудников.xlsx");
+      makeReportSheet(workbook,"ЛИЧНЫЕ СВЕДЕНИЯ","Сведения выгружены только для сотрудников, чьи карточки доступны вашей учётной записи",["Табельный номер","ФИО","Дата рождения","РНОКПП / ИНН","Пол","Тип документа","Серия","Номер документа","Кем выдан","Дата выдачи","Телефон","Доп. телефон","Email","Адрес регистрации","Фактический адрес","Примечания"],personalRows,[18,32,16,18,12,20,14,18,32,16,20,20,28,42,42,42],{sheetName:"Личные сведения",rowHeight:40});
+      makeReportSheet(workbook,"ДЕТАЛИ ТРУДОУСТРОЙСТВ","Строка соответствует отдельному трудоустройству; зарплата присутствует только при разрешении",["Табельный номер","ФИО","Компания","Подразделение","Должность","ID штатной позиции","Доля ставки","Тип занятости","Статус","Дата начала","Дата окончания","Номер приказа","Дата приказа","Номер договора","Дата договора","Договор до","График работы","Оклад","Валюта"],employmentRows,[18,32,28,28,28,38,12,18,16,16,16,20,16,20,16,16,26,14,10],{sheetName:"Трудоустройства",rowHeight:34});
+      makeReportSheet(workbook,"ИСТОРИЯ РАБОТЫ","Кадровые события и история изменения условий",["Табельный номер","ФИО","Дата действия","Событие","Причина","Предыдущие значения","Новые значения","Дата записи"],historyRows,[18,32,16,24,36,52,52,22],{sheetName:"История работы",rowHeight:52});
+      makeReportSheet(workbook,"ИСТОРИЯ ЛИЧНЫХ ДАННЫХ","Журнал изменений личных сведений по доступным карточкам",["Табельный номер","ФИО","Дата изменения","Причина","Предыдущие значения","Новые значения"],personalHistoryRows,[18,32,22,36,58,58],{sheetName:"История личных данных",rowHeight:52});
+      window.XLSX.writeFile(workbook,"NEXUS_Полная_выгрузка_сотрудников.xlsx");
+      button.disabled=false;
+      button.textContent=originalLabel;
+      if(denied) alert("Excel сформирован. Для "+denied+" сотрудника(ов) подробная карточка недоступна по текущим правам; в реестре сохранены доступные базовые сведения.");
     }
     document.getElementById("hr-export-all").addEventListener("click",exportEmployeesWorkbook);
     document.getElementById("hr-result").addEventListener("click",event=>{
