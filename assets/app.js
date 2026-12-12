@@ -1472,7 +1472,7 @@
       const companyId=document.getElementById("staffing-company-filter").value;
       const status=document.getElementById("staffing-status-filter").value;
       const filtered=rows.filter(x=>{
-        const haystack=[x.company_name,x.department_code,x.department_name,getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id),x.position_name].join(" ").toLocaleLowerCase("ru");
+        const haystack=[x.company_name,x.department_code,x.department_name,getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id),x.position_name,x.turkish_department_code,x.project_name,x.region,x.city].join(" ").toLocaleLowerCase("ru");
         return (!search||haystack.includes(search))&&(!companyId||String(x.company_id)===companyId)&&(!status||x.status===status);
       });
       if(!filtered.length){
@@ -1480,10 +1480,11 @@
         return;
       }
       target.innerHTML=`<div class="table-wrap"><table class="users-table">
-        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Вложенность подразделений</th><th>Должность</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
+        <thead><tr><th>Компания</th><th>Код орг. единицы</th><th>Основное подразделение</th><th>Вложенность подразделений</th><th>Должность</th><th>Код отдела / проект / регион / город</th><th>Утверждено</th><th>Занято</th><th>Свободно</th><th>Оклад</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>${filtered.map(x=>`<tr>
           <td>${escapeHtml(x.company_name||"—")}</td><td>${escapeHtml(x.department_code||"—")}</td><td>${escapeHtml(x.department_name||"—")}</td>
           <td>${escapeHtml(getUnitPathLabel(x.department_unit_id,x.subdivision_unit_id))}</td><td>${escapeHtml(x.position_name||"—")}</td>
+          <td>${escapeHtml([x.turkish_department_code,x.project_name,x.region,x.city].filter(Boolean).join(" · ")||"—")}</td>
           <td>${escapeHtml(x.approved_units)}</td><td>${escapeHtml(x.occupied_units)}</td><td><strong>${escapeHtml(x.vacant_units)}</strong></td>
           <td>${x.reference_salary==null?"—":escapeHtml(Number(x.reference_salary).toLocaleString("ru-RU"))}</td>
           <td>${x.status==="active"?"Активна":"Закрыта"}</td>
