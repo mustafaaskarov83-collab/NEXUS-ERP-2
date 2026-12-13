@@ -53,6 +53,7 @@ Deno.serve(async (req: Request) => {
   const contractDate = dateField(body.employment_contract_date);
   const contractEndDate = dateField(body.employment_contract_end_date);
   const employmentType = String(body.employment_type ?? "primary");
+  // Legacy hierarchy fields are deliberately not used. Reference catalogs are assigned in the employee card.
   const documentType = textField(body, "id_document_type", 40);
   const gender = textField(body, "gender", 20);
   const email = textField(body, "email", 254);
@@ -78,46 +79,71 @@ Deno.serve(async (req: Request) => {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return json({ error: "Проверьте адрес электронной почты." }, 400);
 
-  const { data, error } = await admin.rpc("nexus_hr_create_employee_onboarding", {
-    p_tenant_id: tenantId,
-    p_actor_user_id: authData.user.id,
-    p_family_name: familyName,
-    p_given_name: givenName,
-    p_middle_name: middleName,
-    p_company_id: companyId,
-    p_start_date: startDate,
-    p_employment_type: employmentType,
-    p_birth_date: birthDate,
-    p_tax_id: textField(body, "tax_id", 32),
-    p_id_document_type: documentType,
-    p_id_document_series: textField(body, "id_document_series", 32),
-    p_id_document_number: textField(body, "id_document_number", 64),
-    p_id_document_issuer: textField(body, "id_document_issuer", 300),
-    p_id_document_issue_date: documentDate,
-    p_phone_primary: textField(body, "phone_primary", 64),
-    p_phone_additional: textField(body, "phone_additional", 64),
-    p_email: email,
-    p_registration_address: textField(body, "registration_address", 1000),
-    p_actual_address: textField(body, "actual_address", 1000),
-    p_gender: gender,
-    p_notes: textField(body, "notes", 2000),
-    p_hiring_order_number: textField(body, "hiring_order_number", 100),
-    p_hiring_order_date: hiringOrderDate,
-    p_contract_number: textField(body, "employment_contract_number", 100),
-    p_contract_date: contractDate,
-    p_contract_end_date: contractEndDate,
-    p_work_schedule: textField(body, "work_schedule", 300),
-  });
+  const candidateApplicationId = body.candidate_application_id ? String(body.candidate_application_id) : null;
+  if (candidateApplicationId && !uuidPattern.test(candidateApplicationId))
+    return json({ error: "Некорректная ссылка на заявку кандидата." }, 400);
+
+  const rpcName = candidateApplicationId
+    ? "nexus_hr_create_employee_from_candidate"
+    : "nexus_hr_create_employee_onboarding";
+  const rpcArgs = candidateApplicationId
+    ? {
+        p_tenant_id: tenantId,
+        p_actor_user_id: authData.user.id,
+        p_application_id: candidateApplicationId,
+        p_payload: body,
+      }
+    : {
+        p_tenant_id: tenantId,
+        p_actor_user_id: authData.user.id,
+        p_family_name: familyName,
+        p_given_name: givenName,
+        p_middle_name: middleName,
+        p_company_id: companyId,
+        p_start_date: startDate,
+        p_employment_type: employmentType,
+        p_birth_date: birthDate,
+        p_tax_id: textField(body, "tax_id", 32),
+        p_id_document_type: documentType,
+        p_id_document_series: textField(body, "id_document_series", 32),
+        p_id_document_number: textField(body, "id_document_number", 64),
+        p_id_document_issuer: textField(body, "id_document_issuer", 300),
+        p_id_document_issue_date: documentDate,
+        p_phone_primary: textField(body, "phone_primary", 64),
+        p_phone_additional: textField(body, "phone_additional", 64),
+        p_email: email,
+        p_registration_address: textField(body, "registration_address", 1000),
+        p_actual_address: textField(body, "actual_address", 1000),
+        p_gender: gender,
+        p_notes: textField(body, "notes", 2000),
+        p_hiring_order_number: textField(body, "hiring_order_number", 100),
+        p_hiring_order_date: hiringOrderDate,
+        p_contract_number: textField(body, "employment_contract_number", 100),
+        p_contract_date: contractDate,
+        p_contract_end_date: contractEndDate,
+        p_work_schedule: textField(body, "work_schedule", 300),
+        p_organizational_unit_id: null,
+        p_position_id: null,
+        p_staffing_position_id: null,
+        p_staffing_fraction: 1,
+      };
+  const { data, error } = await admin.rpc(rpcName, rpcArgs);
 
   if (error) {
     const denied = error.code === "42501";
     const duplicate = error.code === "23505";
-    const message = denied
-      ? "Недостаточно прав для добавления сотрудника в эту компанию."
-      : duplicate
-        ? "Обнаружен повторяющийся табельный номер."
-        : "Не удалось сохранить карточку сотрудника. Проверьте введённые данные.";
-    return json({ error: message }, denied ? 403 : duplicate ? 409 : 400);
+    const dbReason = String(error.message || "Неизвестная ошибка базы данных").replace(/[\\r\\n\\t]+/g, " ").slice(0, 400);
+    let message;
+    if (denied) message = "Недостаточно прав для оформления сотрудника. Проверьте разрешения HR в выбранной компании.";
+    else if (duplicate && candidateApplicationId) message = "Эта заявка уже связана с карточкой сотрудника. Повторное оформление запрещено.";
+    else if (duplicate) message = "Обнаружен повторяющийся номер или запись. Проверьте табельный номер и уникальные данные.";
+    else if (error.message?.includes("Only approved applications")) message = "Оформлять можно только одобренную заявку кандидата.";
+    else if (error.code === "23503") message = "Не найдена связанная запись. Проверьте компанию и обязательные данные сотрудника.";
+    else if (error.code === "23502") message = "Не заполнено обязательное поле карточки сотрудника.";
+    else if (error.code === "23514") message = "Значение не прошло проверку базы данных. Проверьте даты и выбранные значения.";
+    else if (error.code === "22P02") message = "Некорректный формат одного из значений.";
+    else message = "Ошибка базы данных: " + dbReason;
+    return json({ error: message, error_code: error.code || "DATABASE_ERROR", technical_reason: dbReason }, denied ? 403 : duplicate ? 409 : 400);
   }
   return json(data ?? { success: true });
 });
