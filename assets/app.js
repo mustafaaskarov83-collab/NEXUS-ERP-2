@@ -734,7 +734,7 @@
       const employmentFieldLabels = {company_id:"Компания",department_id:"Отдел",position_id:"Должность",department_code_id:"Код отдела",project_id:"Проект",region_id:"Регион",city_id:"Город",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
       const employmentEventLabels = {hired:"Приём",transferred:"Перевод",position_changed:"Изменение должности",status_changed:"Изменение статуса",terminated:"Увольнение",data_corrected:"Корректировка данных"};
       const employmentHistoryHtml = (employee.employment_history || []).map(ev => {
-        const changed = Object.keys(ev.new_values || {}).map(k => employmentFieldLabels[k] || k).join(", ");
+        const changed = Object.keys(ev.new_values || {}).filter(k => !["organizational_unit_id","staffing_position_id","staffing_fraction"].includes(k)).map(k => employmentFieldLabels[k] || k).join(", ");
         return `<tr><td>${escapeHtml(ev.effective_date || "—")}</td><td>${escapeHtml(employmentEventLabels[ev.event_type] || ev.event_type)}</td><td>${escapeHtml(changed || "Изменения")}</td><td>${escapeHtml(ev.reason || "—")}</td></tr>`;
       }).join("") || '<tr><td colspan="4">История трудоустройства пока пуста.</td></tr>';
       const historyHtml=(employee.personal_history||[]).map(ev=>{
@@ -910,7 +910,7 @@
     const employmentFieldLabels={company_id:"Компания",department_id:"Отдел",position_id:"Должность",department_code_id:"Код отдела",project_id:"Проект",region_id:"Регион",city_id:"Город",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
     function translateFieldObject(values) {
       if(!values || typeof values!=="object") return "";
-      return Object.entries(values).map(([key,value])=>(employmentFieldLabels[key]||employeeFieldLabels[key]||key)+": "+(value==null?"":typeof value==="object"?JSON.stringify(value):String(value))).join("\n");
+      return Object.entries(values).filter(([key])=>!["organizational_unit_id","staffing_position_id","staffing_fraction"].includes(key)).map(([key,value])=>(employmentFieldLabels[key]||employeeFieldLabels[key]||key)+": "+(value==null?"":typeof value==="object"?JSON.stringify(value):String(value))).join("\n");
     }
     function exportEmployeeWorkbook(employee) {
       if(!ensureExcelLibrary()) return;
