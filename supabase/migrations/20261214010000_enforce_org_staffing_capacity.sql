@@ -235,3 +235,121 @@ for each row execute function hr.enforce_org_staffing_norm_capacity();
 
 revoke all on function hr.enforce_org_staffing_capacity() from public, anon, authenticated;
 revoke all on function hr.enforce_org_staffing_norm_capacity() from public, anon, authenticated;
+
+
+-- Re-activating an employee can make existing active employments count again.
+-- Guard that transition too, otherwise an employee status change could bypass
+-- the employment-row trigger.
+create or replace function hr.enforce_org_staffing_capacity_on_employee_status()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, core, hr
+as $$
+declare
+  v_employment record;
+  v_bucket record;
+  v_norm numeric(12,2);
+  v_occupied numeric(12,2);
+  v_projected numeric(12,2);
+begin
+  if new.status <> 'active' or old.status = 'active' then
+    return new;
+  end if;
+
+  -- Acquire every affected bucket lock in a deterministic global order.
+  for v_bucket in
+    select distinct em.tenant_id, em.company_id, x.dimension, x.value
+    from hr.employments em
+    cross join lateral (values
+      ('department'::text, em.org_department),
+      ('position'::text, em.org_position),
+      ('region'::text, em.org_region),
+      ('city'::text, em.org_city),
+      ('department_code'::text, em.org_department_code),
+      ('project'::text, em.org_project)
+    ) x(dimension, value)
+    where em.tenant_id = new.tenant_id and em.employee_id = new.id
+      and em.status = 'active'
+      and em.start_date <= current_date
+      and (em.end_date is null or em.end_date >= current_date)
+      and nullif(btrim(x.value), '') is not null
+    order by em.tenant_id, em.company_id, x.dimension, x.value
+  loop
+    perform hr.lock_org_staffing_capacity_bucket(
+      v_bucket.tenant_id, v_bucket.company_id, v_bucket.dimension, v_bucket.value
+    );
+  end loop;
+
+  for v_employment in
+    select em.*
+    from hr.employments em
+    where em.tenant_id = new.tenant_id and em.employee_id = new.id
+      and em.status = 'active'
+      and em.start_date <= current_date
+      and (em.end_date is null or em.end_date >= current_date)
+  loop
+    for v_bucket in
+      select x.dimension, nullif(btrim(x.value), '') as value
+      from (values
+        ('department'::text, v_employment.org_department),
+        ('position'::text, v_employment.org_position),
+        ('region'::text, v_employment.org_region),
+        ('city'::text, v_employment.org_city),
+        ('department_code'::text, v_employment.org_department_code),
+        ('project'::text, v_employment.org_project)
+      ) x(dimension, value)
+      where nullif(btrim(x.value), '') is not null
+    loop
+      select n.approved_units into v_norm
+      from hr.org_structure_staffing_norms n
+      where n.tenant_id = v_employment.tenant_id
+        and n.company_id = v_employment.company_id
+        and n.dimension = v_bucket.dimension
+        and n.value = v_bucket.value;
+
+      if not found then
+        continue;
+      end if;
+
+      select coalesce(sum(em.staffing_fraction), 0)
+        into v_occupied
+      from hr.employments em
+      join hr.employees e
+        on e.tenant_id = em.tenant_id and e.id = em.employee_id
+      where em.tenant_id = v_employment.tenant_id
+        and em.company_id = v_employment.company_id
+        and em.id <> v_employment.id
+        and em.status = 'active'
+        and e.status = 'active'
+        and em.start_date <= current_date
+        and (em.end_date is null or em.end_date >= current_date)
+        and case v_bucket.dimension
+          when 'department' then em.org_department
+          when 'position' then em.org_position
+          when 'region' then em.org_region
+          when 'city' then em.org_city
+          when 'department_code' then em.org_department_code
+          when 'project' then em.org_project
+        end = v_bucket.value;
+
+      v_projected := v_occupied + v_employment.staffing_fraction;
+      if v_projected > v_norm then
+        raise exception
+          'Нельзя активировать сотрудника: превышен штатный норматив по измерению %, значение "%", утверждено %, занято будет % FTE',
+          v_bucket.dimension, v_bucket.value, v_norm, v_projected
+          using errcode = '23514';
+      end if;
+    end loop;
+  end loop;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists employee_org_staffing_capacity_guard on hr.employees;
+create trigger employee_org_staffing_capacity_guard
+before update of status on hr.employees
+for each row execute function hr.enforce_org_staffing_capacity_on_employee_status();
+
+revoke all on function hr.enforce_org_staffing_capacity_on_employee_status() from public, anon, authenticated;
