@@ -38,7 +38,7 @@ The current Supabase migration history contains 80 applied records. The reposito
 
 All 14 currently deployed Edge Function entrypoints now have matching `index.ts` files in this repository; the sources were compared byte-for-byte against deployed code on 2026-12-14.
 
-The migration history and remaining recovery work are tracked in [Migration reconciliation](docs/database/MIGRATION-RECONCILIATION.md). The current table inventory is in [Schema inventory](docs/database/SCHEMA-INVENTORY.md). Deployed Edge Function versions and JWT settings are tracked in [Edge Function manifest](docs/deployment/EDGE-FUNCTIONS.md).
+The migration history and remaining recovery work are tracked in [Migration reconciliation](docs/database/MIGRATION-RECONCILIATION.md). The current table inventory is in [Schema inventory](docs/database/SCHEMA-INVENTORY.md). A machine-readable [live table metadata snapshot](docs/database/SCHEMA-METADATA-SNAPSHOT.json) and [database objects snapshot](docs/database/SCHEMA-OBJECTS-SNAPSHOT.json) are also committed. These snapshots improve auditability but do not replace a native schema-only SQL dump. Deployed Edge Function versions and JWT settings are tracked in [Edge Function manifest](docs/deployment/EDGE-FUNCTIONS.md).
 
 **The project is not yet proven reproducible from GitHub alone.** A complete schema-only SQL dump and clean-install verification are still outstanding. Do not claim that a fresh environment can be rebuilt from the repository until those checks pass.
 
