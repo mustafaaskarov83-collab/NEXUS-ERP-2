@@ -96,36 +96,21 @@ Deno.serve(async (req: Request) => {
       const denied = error.code === "42501", missing = error.code === "P0002";
       return json({ error: error.message || (denied ? "Недостаточно прав для изменения трудоустройства." : missing ? "Трудоустройство не найдено." : "Не удалось сохранить трудоустройство.") }, denied ? 403 : missing ? 404 : 400);
     }
-    // After the transactional employment update, report any selected org
-    // dimension that has no company-scoped staffing norm. Missing norms are
-    // permissive by policy; this is a warning, not a rejection.
-    const { data: employment } = await admin.schema("hr").from("employments")
-      .select("tenant_id,company_id,org_department,org_position,org_region,org_city,org_department_code,org_project")
-      .eq("tenant_id", tenantId).eq("id", employmentId).maybeSingle();
-    const capacityWarnings: { dimension: string; label: string; value: string; message: string }[] = [];
-    if (employment?.company_id) {
-      const { data: norms } = await admin.schema("hr").from("org_structure_staffing_norms")
-        .select("dimension,value").eq("tenant_id", tenantId).eq("company_id", employment.company_id);
-      const configured = new Set((norms || []).map((item: {dimension:string;value:string}) => item.dimension + "|" + item.value));
-      const dimensions = [
-        ["department", "Отдел", employment.org_department],
-        ["position", "Должность", employment.org_position],
-        ["region", "Регион", employment.org_region],
-        ["city", "Город", employment.org_city],
-        ["department_code", "Код отдела", employment.org_department_code],
-        ["project", "Проект", employment.org_project],
-      ] as const;
-      for (const [dimension, label, rawValue] of dimensions) {
-        const value = String(rawValue ?? "").trim();
-        if (value && !configured.has(dimension + "|" + value)) {
-          capacityWarnings.push({
-            dimension, label, value,
-            message: label + " «" + value + "»: штатный норматив не задан; оформление разрешено без контроля ёмкости."
-          });
-        }
-      }
+    const { data: warningResult, error: warningError } = await admin.rpc("nexus_hr_get_employment_capacity_warnings", {
+      p_tenant_id: tenantId, p_actor_user_id: authData.user.id, p_employment_id: employmentId
+    });
+    if (warningError) {
+      // The employment update is already committed. Do not turn a warning lookup
+      // failure into a false "save failed" response; report it separately.
+      const response = data && typeof data === "object"
+        ? { ...(data as Record<string, unknown>), capacity_warnings: [], capacity_warning_error: "Не удалось проверить наличие штатных нормативов." }
+        : { success: true, capacity_warnings: [], capacity_warning_error: "Не удалось проверить наличие штатных нормативов." };
+      return json(response);
     }
-    const response = data && typeof data === "object" ? { ...(data as Record<string, unknown>), capacity_warnings: capacityWarnings } : { success: true, capacity_warnings: capacityWarnings };
+    const warnings = Array.isArray(warningResult?.warnings) ? warningResult.warnings : [];
+    const response = data && typeof data === "object"
+      ? { ...(data as Record<string, unknown>), capacity_warnings: warnings }
+      : { success: true, capacity_warnings: warnings };
     return json(response);
   }
 
