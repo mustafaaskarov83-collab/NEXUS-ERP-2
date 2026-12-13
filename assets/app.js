@@ -398,7 +398,7 @@
       department_code:{label:"Код отдела",aliases:["код відділу","код отдела","код отдела для турции","department code"]},
       project:{label:"Проект",aliases:["проект","название проекта для турции","назва проекту","project"]}
     };
-    const norm=value=>String(value??"").toLowerCase().replace(/[\\s_().-]+/g," ").trim();
+    const norm=value=>String(value??"").toLowerCase().replace(/[\s_().-]+/g," ").trim();
     const distinctCount=key=>new Set(rows.map(row=>String(row[key]??"").trim().toLocaleLowerCase()).filter(Boolean)).size;
     function renderPreview(){
       const headers=Object.values(fields).map(meta=>'<th>'+meta.label+'</th>').join("");
