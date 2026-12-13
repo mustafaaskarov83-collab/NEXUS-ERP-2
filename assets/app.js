@@ -366,31 +366,29 @@
 
   async function renderOrgStructurePage(user, context) {
     const tenant = context.tenants[0];
-    const companies = tenant.companies || [];
-    const content = document.querySelector(".content");
-    if (!content) return;
-    content.innerHTML = `
+    const contentRoot = document.querySelector(".content");
+    if (!contentRoot) return;
+    contentRoot.innerHTML = `
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
-        <div><h1 class="page-title">Справочники оргструктуры</h1><p class="page-desc">Шесть независимых справочников. Данные загружаются из Excel и используются в карточках сотрудников.</p></div>
-        <div class="org-actions"><button class="primary" id="ref-import-toggle">Импорт Excel</button><button class="logout" id="ref-refresh">Обновить</button></div>
+        <div><h1 class="page-title">Оргструктура</h1><p class="page-desc">Один Excel-файл с шестью колонками. Его строки используются как источник вариантов для выпадающих списков в карточке сотрудника.</p></div>
+        <div class="org-actions"><button class="primary" id="org-import-toggle">Загрузить Excel</button><button class="logout" id="org-refresh">Обновить</button></div>
       </div>
-      <section class="invite-panel" id="ref-import-panel" hidden>
-        <h2>Импорт справочников из Excel</h2>
-        <p class="page-desc">Файл должен содержать шесть отдельных колонок: Отдел, Должность, Регион, Город, Код отдела, Проект. Значения из каждой колонки загружаются независимо.</p>
-        <div class="org-form">
-          <div class="field"><label for="ref-import-company">Компания для проверки доступа</label><select id="ref-import-company"><option value="">Выберите компанию</option>${companies.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></div>
-          <div class="field"><label for="ref-import-file">Файл Excel</label><input id="ref-import-file" type="file" accept=".xlsx,.xls"></div>
-        </div>
-        <div id="ref-import-preview" class="users-result"><p class="page-desc">Выберите Excel-файл.</p></div>
-        <div class="org-actions"><button class="primary" id="ref-import-commit" disabled>Импортировать данные</button><button class="logout" id="ref-import-close">Закрыть</button><span class="message" id="ref-import-message"></span></div>
+      <section class="invite-panel" id="org-import-panel" hidden>
+        <h2>Загрузка файла оргструктуры</h2>
+        <p class="page-desc">Файл должен содержать шесть колонок: Отдел, Должность, Регион, Город, Код отдела, Проект. Новая загрузка заменит предыдущий набор строк целиком.</p>
+        <div class="field"><label for="org-import-file">Excel-файл</label><input id="org-import-file" type="file" accept=".xlsx,.xls"></div>
+        <div id="org-import-preview" class="users-result"><p class="page-desc">Выберите Excel-файл.</p></div>
+        <div class="org-actions"><button class="primary" id="org-import-commit" disabled>Загрузить файл</button><button class="logout" id="org-import-close">Закрыть</button><span class="message" id="org-import-message"></span></div>
       </section>
-      <div id="ref-catalogs" class="users-result"><p class="page-desc">Загрузка справочников…</p></div>`;
-    const panel=document.getElementById("ref-import-panel");
-    const preview=document.getElementById("ref-import-preview");
-    const commit=document.getElementById("ref-import-commit");
-    const company=document.getElementById("ref-import-company");
-    const message=document.getElementById("ref-import-message");
+      <section class="users-panel">
+        <div class="users-toolbar"><h2>Загруженная таблица</h2><span class="badge" id="org-row-count">0 строк</span></div>
+        <div id="org-data-table" class="users-result"><p class="page-desc">Загрузка данных…</p></div>
+      </section>`;
+    const panel=document.getElementById("org-import-panel");
+    const preview=document.getElementById("org-import-preview");
+    const commit=document.getElementById("org-import-commit");
+    const message=document.getElementById("org-import-message");
     let rows=[],fileName="";
     const fields={
       department:{label:"Отдел",aliases:["відділ","отдел","department"]},
@@ -401,40 +399,33 @@
       project:{label:"Проект",aliases:["проект","название проекта для турции","назва проекту","project"]}
     };
     const norm=value=>String(value??"").toLowerCase().replace(/[\\s_().-]+/g," ").trim();
-    const distinct=field=>{
-      const values=[],seen=new Set();
-      rows.forEach(row=>{const value=String(row[field]??"").trim(),key=value.toLocaleLowerCase();if(value&&!seen.has(key)){seen.add(key);values.push(value);}});
-      return values;
-    };
-    function showPreview(){
-      const items=Object.entries(fields).map(([key,meta])=>({label:meta.label,count:distinct(key).length}));
-      preview.innerHTML='<div class="table-wrap"><table class="users-table"><thead><tr><th>Справочник</th><th>Уникальных значений в файле</th></tr></thead><tbody>'+
-        items.map(item=>'<tr><td>'+item.label+'</td><td><strong>'+item.count+'</strong></td></tr>').join('')+
-        '</tbody></table></div><p class="page-desc">Пустые ячейки пропускаются. Повторы удаляются без учёта регистра и внешних пробелов. Написание сохраняется как в Excel.</p>';
-      commit.disabled=!rows.length||!company.value;
+    const distinctCount=key=>new Set(rows.map(row=>String(row[key]??"").trim().toLocaleLowerCase()).filter(Boolean)).size;
+    function renderPreview(){
+      const headers=Object.values(fields).map(meta=>'<th>'+meta.label+'</th>').join("");
+      const counts=Object.keys(fields).map(key=>'<td>'+distinctCount(key)+'</td>').join("");
+      const sample=rows.slice(0,5).map(row=>'<tr>'+Object.keys(fields).map(key=>'<td>'+escapeHtml(row[key]||"")+'</td>').join("")+'</tr>').join("");
+      preview.innerHTML='<p class="page-desc">Строк в файле: <strong>'+rows.length+'</strong>. Уникальных значений по колонкам: </p>'+
+        '<div class="table-wrap"><table class="users-table"><thead><tr>'+headers+'</tr></thead><tbody><tr>'+counts+'</tr>'+sample+'</tbody></table></div>'+
+        '<p class="page-desc">Показаны первые пять строк. Пустые ячейки сохраняются пустыми; исходные строки и их сочетания не перемешиваются.</p>';
+      commit.disabled=rows.length===0;
     }
-    async function loadCatalogs(){
-      const target=document.getElementById("ref-catalogs");
-      target.innerHTML='<p class="page-desc">Загрузка справочников…</p>';
+    async function loadOrgData(){
+      const target=document.getElementById("org-data-table");
+      target.innerHTML='<p class="page-desc">Загрузка таблицы…</p>';
       const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"list",tenant_id:tenant.id}});
-      if(error||!data?.success){target.innerHTML='<p class="message">'+escapeHtml(data?.error||error?.message||"Не удалось загрузить справочники.")+'</p>';return;}
-      const catalogs=data.catalogs||{};
-      const specs=[
-        ["departments","Отделы","name"],["positions","Должности","name"],["regions","Регионы","name"],
-        ["cities","Города","name"],["department_codes","Коды отделов","value"],["projects","Проекты","name"]
-      ];
-      target.innerHTML='<div class="grid-cards">'+specs.map(([key,label,valueKey])=>{
-        const list=catalogs[key]||[];
-        return '<section class="users-panel"><div class="users-toolbar"><h2>'+label+'</h2><span class="badge">'+list.length+'</span></div>'+
-          (list.length?'<div class="users-result">'+list.map(item=>'<div class="page-desc" style="padding:5px 0;border-bottom:1px solid var(--border)">'+escapeHtml(item[valueKey])+'</div>').join('')+'</div>':'<p class="page-desc">Пока нет значений. Загрузите Excel-файл.</p>')+
-          '</section>';
-      }).join('')+'</div>';
+      if(error||!data?.success){target.innerHTML='<p class="message">'+escapeHtml(data?.error||error?.message||"Не удалось загрузить таблицу.")+'</p>';return;}
+      const saved=data.rows||[];
+      document.getElementById("org-row-count").textContent=saved.length+" строк";
+      if(!saved.length){target.innerHTML='<p class="page-desc">Файл ещё не загружен.</p>';return;}
+      const keys=Object.keys(fields);
+      target.innerHTML='<div class="table-wrap"><table class="users-table"><thead><tr>'+keys.map(key=>'<th>'+fields[key].label+'</th>').join("")+'</tr></thead><tbody>'+
+        saved.map(row=>'<tr>'+keys.map(key=>'<td>'+escapeHtml(row[key]||"")+'</td>').join("")+'</tr>').join("")+
+        '</tbody></table></div>';
     }
-    document.getElementById("ref-import-toggle").addEventListener("click",()=>{panel.hidden=!panel.hidden;});
-    document.getElementById("ref-import-close").addEventListener("click",()=>{panel.hidden=true;});
-    document.getElementById("ref-refresh").addEventListener("click",loadCatalogs);
-    company.addEventListener("change",()=>{if(rows.length)showPreview();});
-    document.getElementById("ref-import-file").addEventListener("change",async event=>{
+    document.getElementById("org-import-toggle").addEventListener("click",()=>{panel.hidden=!panel.hidden;});
+    document.getElementById("org-import-close").addEventListener("click",()=>{panel.hidden=true;});
+    document.getElementById("org-refresh").addEventListener("click",loadOrgData);
+    document.getElementById("org-import-file").addEventListener("change",async event=>{
       const file=event.target.files?.[0];rows=[];fileName=file?.name||"";commit.disabled=true;
       if(!file){preview.innerHTML='<p class="page-desc">Выберите Excel-файл.</p>';return;}
       try{
@@ -452,24 +443,21 @@
         if(header<0)throw new Error("Не найдены все шесть заголовков: Отдел, Должность, Регион, Город, Код отдела, Проект.");
         rows=matrix.slice(header+1).map(cells=>Object.fromEntries(Object.keys(fields).map(key=>[key,String(cells[map[key]]??"").trim()]))).filter(row=>Object.values(row).some(Boolean));
         if(!rows.length)throw new Error("В файле нет строк с данными.");
-        showPreview();message.textContent="Файл прочитан. Проверьте предварительный просмотр.";
+        renderPreview();message.textContent="Файл прочитан. Проверьте строки перед загрузкой.";
       }catch(error){preview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';message.textContent="";}
     });
     commit.addEventListener("click",async()=>{
-      if(!company.value||!rows.length)return;
-      commit.disabled=true;commit.textContent="Импорт…";message.textContent="";
+      if(!rows.length)return;
+      commit.disabled=true;commit.textContent="Загрузка…";message.textContent="";
       try{
-        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,company_id:company.value,file_name:fileName,rows}});
+        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,file_name:fileName,rows}});
         if(error||!data?.success)throw new Error(data?.error||error?.message||"Импорт не выполнен.");
-        message.textContent="Импорт завершён. Обработано строк: "+data.processed_rows+
-          ". Добавлено: отделы — "+data.departments_added+", должности — "+data.positions_added+
-          ", регионы — "+data.regions_added+", города — "+data.cities_added+
-          ", коды отделов — "+data.department_codes_added+", проекты — "+data.projects_added+".";
-        await loadCatalogs();
+        message.textContent="Файл загружен. Сохранено строк: "+data.stored_rows+".";
+        panel.hidden=true;await loadOrgData();
       }catch(error){message.textContent=error.message;}
-      finally{commit.textContent="Импортировать данные";commit.disabled=!rows.length||!company.value;}
+      finally{commit.textContent="Загрузить файл";commit.disabled=!rows.length;}
     });
-    await loadCatalogs();
+    await loadOrgData();
   }
 
   async function renderHrEmployeesPage(user, context, candidatePrefill = null) {
