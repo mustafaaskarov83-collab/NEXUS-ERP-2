@@ -96,7 +96,37 @@ Deno.serve(async (req: Request) => {
       const denied = error.code === "42501", missing = error.code === "P0002";
       return json({ error: error.message || (denied ? "Недостаточно прав для изменения трудоустройства." : missing ? "Трудоустройство не найдено." : "Не удалось сохранить трудоустройство.") }, denied ? 403 : missing ? 404 : 400);
     }
-    return json(data ?? { success: false, error: "Empty response" });
+    // After the transactional employment update, report any selected org
+    // dimension that has no company-scoped staffing norm. Missing norms are
+    // permissive by policy; this is a warning, not a rejection.
+    const { data: employment } = await admin.schema("hr").from("employments")
+      .select("tenant_id,company_id,org_department,org_position,org_region,org_city,org_department_code,org_project")
+      .eq("tenant_id", tenantId).eq("id", employmentId).maybeSingle();
+    const capacityWarnings: { dimension: string; label: string; value: string; message: string }[] = [];
+    if (employment?.company_id) {
+      const { data: norms } = await admin.schema("hr").from("org_structure_staffing_norms")
+        .select("dimension,value").eq("tenant_id", tenantId).eq("company_id", employment.company_id);
+      const configured = new Set((norms || []).map((item: {dimension:string;value:string}) => item.dimension + "|" + item.value));
+      const dimensions = [
+        ["department", "Отдел", employment.org_department],
+        ["position", "Должность", employment.org_position],
+        ["region", "Регион", employment.org_region],
+        ["city", "Город", employment.org_city],
+        ["department_code", "Код отдела", employment.org_department_code],
+        ["project", "Проект", employment.org_project],
+      ] as const;
+      for (const [dimension, label, rawValue] of dimensions) {
+        const value = String(rawValue ?? "").trim();
+        if (value && !configured.has(dimension + "|" + value)) {
+          capacityWarnings.push({
+            dimension, label, value,
+            message: label + " «" + value + "»: штатный норматив не задан; оформление разрешено без контроля ёмкости."
+          });
+        }
+      }
+    }
+    const response = data && typeof data === "object" ? { ...(data as Record<string, unknown>), capacity_warnings: capacityWarnings } : { success: true, capacity_warnings: capacityWarnings };
+    return json(response);
   }
 
   if (action === "military_profile_update") {
