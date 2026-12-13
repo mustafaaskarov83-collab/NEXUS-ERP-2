@@ -791,33 +791,24 @@
         return `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${key}" type="${type}" value="${escapeHtml(value)}" maxlength="1000"></div>`;
       }).join("");
       const employmentOptions = employee.employment_options || {};
-      const units = employmentOptions.organizational_units || [];
+      const departments = employmentOptions.departments || [];
       const positions = employmentOptions.positions || [];
-      const staffingPositions = employmentOptions.staffing_positions || [];
-      const orgStructureOptions = employmentOptions.org_structure_options || [];
-      const scopedOptions = (items, companyId, selectedId) => {
-        const filtered = items.filter(item => !item.company_id || item.company_id === companyId);
-        return '<option value="">Не выбрано</option>' + filtered.map(item => `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
-      };
+      const regions = employmentOptions.regions || [];
+      const cities = employmentOptions.cities || [];
+      const departmentCodes = employmentOptions.department_codes || [];
+      const projects = employmentOptions.projects || [];
+      const catalogOptions = (items, selectedId, labelKey="name") =>
+        '<option value="">Не выбрано</option>' + items.map(item =>
+          `<option value="${escapeHtml(item.id)}" ${selectedId === item.id ? "selected" : ""}>${escapeHtml(item[labelKey])}</option>`
+        ).join("");
       const employmentForms = (employee.employments || []).map(e => {
         const companyOptions = (tenant.companies || []).map(c => `<option value="${escapeHtml(c.id)}" ${e.company_id === c.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("");
-        const unitOptions = scopedOptions(units, e.company_id, e.organizational_unit_id);
-        const positionOptions = scopedOptions(positions, e.company_id, e.position_id);
-        const analyticsValues = {
-          turkish_department_code: [...new Set(orgStructureOptions.map(x=>x.turkish_department_code).filter(Boolean))].sort(),
-          project_name: [...new Set(orgStructureOptions.map(x=>x.project_name).filter(Boolean))].sort(),
-          region: [...new Set(orgStructureOptions.map(x=>x.region).filter(Boolean))].sort(),
-          city: [...new Set(orgStructureOptions.map(x=>x.city).filter(Boolean))].sort()
-        };
-        const analyticsSelect = (key,label) => '<div class="field"><label>'+label+'</label><select name="'+key+'"><option value="">Не выбрано</option>'+analyticsValues[key].map(v=>'<option value="'+escapeHtml(v)+'" '+(e[key]===v?'selected':'')+'>'+escapeHtml(v)+'</option>').join('')+'</select></div>';
-        const staffingOptions = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
-          .filter(sp => sp.company_id === e.company_id && (Number(sp.vacant_units) > 0 || sp.id === e.staffing_position_id))
-          .map(sp => {
-            const dept = units.find(u => u.id === sp.department_unit_id);
-            const sub = units.find(u => u.id === sp.subdivision_unit_id);
-            const label = [sp.position_name, dept?.name, sub?.name, sp.turkish_department_code&&("Код: "+sp.turkish_department_code),sp.project_name,sp.region,sp.city, `свободно: ${sp.vacant_units}`].filter(Boolean).join(" · ");
-            return `<option value="${escapeHtml(sp.id)}" ${e.staffing_position_id === sp.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
-          }).join("");
+        const departmentSelect = catalogOptions(departments,e.department_id);
+        const positionSelect = catalogOptions(positions.filter(item=>!item.company_id||item.company_id===e.company_id),e.position_id);
+        const regionSelect = catalogOptions(regions,e.region_id);
+        const citySelect = catalogOptions(cities,e.city_id);
+        const departmentCodeSelect = catalogOptions(departmentCodes,e.department_code_id,"value");
+        const projectSelect = catalogOptions(projects,e.project_id);
         const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
         const statusOptions = [["planned","Запланировано"],["active","Активно"],["suspended","Приостановлено"],["ended","Завершено"]].map(([v,l]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${l}</option>`).join("");
         const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
@@ -831,15 +822,13 @@
             <h4>${escapeHtml(e.company_name || "Трудоустройство")} · ${escapeHtml(employee.employee_number || "")}</h4>
             <form class="org-form hr-employment-form" data-employment-id="${escapeHtml(e.id)}">
               <div class="field"><label>Компания</label><select name="company_id" class="hr-employment-company" required>${companyOptions}</select></div>
-              <div class="field"><label>Подразделение</label><select name="organizational_unit_id" class="hr-employment-unit">${unitOptions}</select></div>
-              <div class="field"><label>Должность</label><select name="position_id" class="hr-employment-position">${positionOptions}</select></div>
-              <h4>Аналитика сотрудника</h4>
-              ${analyticsSelect("turkish_department_code","Код отдела")}
-              ${analyticsSelect("project_name","Проект")}
-              ${analyticsSelect("region","Регион")}
-              ${analyticsSelect("city","Город")}
-              <div class="field"><label>Штатная позиция</label><select name="staffing_position_id" class="hr-employment-staffing">${staffingOptions}</select><small class="page-desc">Выберите позицию из оргструктуры. Код отдела, проект, регион и город будут доступны здесь.</small><small class="page-desc hr-staffing-analytics"></small></div>
-              <div class="field"><label>Доля штатной единицы</label><input name="staffing_fraction" type="number" min="0.25" max="1" step="0.25" value="${escapeHtml(e.staffing_fraction ?? 1)}" required></div>
+              <h4>Данные из справочников Excel</h4>
+              <div class="field"><label>Отдел</label><select name="department_id">${departmentSelect}</select></div>
+              <div class="field"><label>Должность</label><select name="position_id">${positionSelect}</select></div>
+              <div class="field"><label>Код отдела</label><select name="department_code_id">${departmentCodeSelect}</select></div>
+              <div class="field"><label>Проект</label><select name="project_id">${projectSelect}</select></div>
+              <div class="field"><label>Регион</label><select name="region_id">${regionSelect}</select></div>
+              <div class="field"><label>Город</label><select name="city_id">${citySelect}</select></div>
               <div class="field"><label>Тип занятости</label><select name="employment_type">${typeOptions}</select></div>
               <div class="field"><label>Статус</label><select name="status">${statusOptions}</select></div>
               <div class="field"><label>Дата начала работы</label><input name="start_date" type="date" value="${escapeHtml(e.start_date || "")}" required></div>
@@ -934,34 +923,6 @@
         if(result.error||!result.data?.success){message.textContent=result.data?.error||"Не удалось сохранить изменения.";button.disabled=false;button.textContent="Сохранить изменения";return;}
         await loadEmployees();
         await openEmployeeCard(employeeId);
-      });
-      cardPanel.querySelectorAll(".hr-employment-company").forEach(companySelect => {
-        companySelect.addEventListener("change", () => {
-          const form = companySelect.closest(".hr-employment-form");
-          const companyId = companySelect.value;
-          form.querySelector(".hr-employment-unit").innerHTML = scopedOptions(units, companyId, "");
-          form.querySelector(".hr-employment-position").innerHTML = scopedOptions(positions, companyId, "");
-          const staffingSelect = form.querySelector(".hr-employment-staffing");
-          staffingSelect.innerHTML = '<option value="">Не привязано к штатному расписанию</option>' + staffingPositions
-            .filter(sp => sp.company_id === companyId && Number(sp.vacant_units) > 0)
-            .map(sp => {
-              const dept = units.find(u => u.id === sp.department_unit_id);
-              const sub = units.find(u => u.id === sp.subdivision_unit_id);
-              return `<option value="${escapeHtml(sp.id)}">${escapeHtml([sp.position_name,dept?.name,sub?.name,sp.turkish_department_code&&("Код: "+sp.turkish_department_code),sp.project_name,sp.region,sp.city,`свободно: ${sp.vacant_units}`].filter(Boolean).join(" · "))}</option>`;
-            }).join("");
-        });
-      });
-      cardPanel.querySelectorAll(".hr-employment-staffing").forEach(staffingSelect => {
-        staffingSelect.addEventListener("change", () => {
-          const form = staffingSelect.closest(".hr-employment-form");
-          const selected = staffingPositions.find(sp => sp.id === staffingSelect.value);
-          if (!selected) return;
-
-          form.querySelector(".hr-employment-position").value = selected.position_id;
-          form.querySelector(".hr-employment-unit").value = selected.subdivision_unit_id || selected.department_unit_id;
-          const analytics=form.querySelector(".hr-staffing-analytics");
-          if(analytics)analytics.textContent=[selected.turkish_department_code&&("Код отдела: "+selected.turkish_department_code),selected.project_name&&("Проект: "+selected.project_name),selected.region&&("Регион: "+selected.region),selected.city&&("Город: "+selected.city)].filter(Boolean).join(" · ");
-        });
       });
       cardPanel.querySelectorAll(".hr-employment-form").forEach(form => {
         form.addEventListener("submit", async event => {
