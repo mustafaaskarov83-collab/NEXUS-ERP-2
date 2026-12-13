@@ -429,8 +429,10 @@
       const label=fields[activeField].label;
       const staffingFor=value=>staffingItems.find(item=>item.dimension===activeField&&item.value===value);
       const editRow=(value,index)=>{
-        const metric=staffingFor(value)||{approved_units:0,actual_units:0,difference:0};
-        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><input type="number" min="0" max="100000" step="0.01" style="width:92px;padding:6px" data-norm-value="'+index+'" value="'+Number(metric.approved_units||0).toFixed(2)+'"></td><td>'+Number(metric.actual_units||0).toFixed(2)+'</td><td>'+Number(metric.difference||0).toFixed(2)+'</td><td><button type="button" class="logout" data-save-norm="'+index+'">Сохранить норму</button></td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
+        const metric=staffingFor(value)||{approved_units:null,actual_units:0,difference:null,has_norm:false};
+        const normInput=metric.has_norm?Number(metric.approved_units).toFixed(2):"";
+        const difference=metric.has_norm?Number(metric.difference).toFixed(2):"—";
+        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><input type="number" min="0" max="100000" step="0.01" style="width:92px;padding:6px" data-norm-value="'+index+'" value="'+normInput+'" placeholder="Не задано"></td><td>'+Number(metric.actual_units||0).toFixed(2)+'</td><td>'+difference+'</td><td><button type="button" class="logout" data-save-norm="'+index+'">Сохранить норму</button></td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
       };
       const body=values.length?values.map(editRow).join(""):'<tr><td colspan="7" class="page-desc">В этом разделе пока нет значений.</td></tr>';
       tabContent.innerHTML=`
