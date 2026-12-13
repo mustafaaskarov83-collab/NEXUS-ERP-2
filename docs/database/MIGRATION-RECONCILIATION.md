@@ -204,3 +204,25 @@ A table inventory or generated TypeScript types are not substitutes for a schema
 3. Apply that exact file to Supabase once.
 4. Verify the migration history and resulting schema.
 5. Never make an undocumented production schema change.
+
+## Out-of-band schema effects discovered
+
+The two repository files without matching migration-history records are not equivalent situations:
+
+### `fix_staffing_capacity_trigger_timing`
+
+- The repository SQL creates `employments_staffing_capacity_guard` as a **BEFORE** trigger.
+- The live database currently has that same trigger timing and column list.
+- The migration history has no matching record.
+
+This means the intended effect is already present in the live schema, but its migration-history provenance is unresolved. Do not replay the file blindly. Determine whether it was applied manually or through another migration and reconcile the history through a reviewed process.
+
+### `candidate_document_categories`
+
+- The live table has the `document_type` column.
+- Both the six-argument and seven-argument `nexus_candidate_add_file` overloads exist.
+- The live check constraint includes `military_registration`, which is **not** present in the current repository migration file's allowed-value list.
+- The deployed `candidate-portal` version 7 source sends `p_document_type`.
+
+Therefore the live schema contains a later/different form of this change than the repository file. The current file is not a trustworthy replay script for production. Recover the actual deployed SQL/source history or create a carefully reviewed forward reconciliation migration after full comparison.
+
