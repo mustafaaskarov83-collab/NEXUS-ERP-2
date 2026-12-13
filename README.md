@@ -21,6 +21,7 @@ The official model is documented in:
 
 - [Official org structure and staffing model v1](docs/architecture/ORG-STRUCTURE-AND-STAFFING-MODEL-v1.md)
 - [Legacy dependency register](docs/architecture/LEGACY-DEPENDENCIES.md)
+- [HR core workflow audit](docs/audits/HR-CORE-WORKFLOW-AUDIT.md)
 
 Short version:
 
