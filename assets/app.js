@@ -1041,7 +1041,6 @@
       candidatePrefillActive = false;
       hrForm.querySelector(".notice")?.remove();
       hrForm.reset();
-      refreshHiringStaffing();
       document.getElementById("hr-form-message").textContent = "";
       document.getElementById("hr-success").hidden = true;
       editor.hidden = false;
@@ -1091,7 +1090,6 @@
       success.hidden = false;
       await loadEmployees();
     });
-    await loadHiringStaffing();
     await loadEmployees();
   }
 
