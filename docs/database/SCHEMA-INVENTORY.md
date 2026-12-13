@@ -4,7 +4,7 @@ Audit date: 2026-12-14
 Supabase project: `nvvxlucrilnclxswbpht`  
 PostgreSQL major version: 17
 
-This is a catalog-based inventory of application tables and row counts. It is **not** a schema-only SQL dump and does not replace one.
+This is a catalog-based inventory of application tables and row counts. Detailed live metadata is stored in [SCHEMA-METADATA-SNAPSHOT.json](SCHEMA-METADATA-SNAPSHOT.json); indexes, triggers, routine definitions, grants, views and policies are in [SCHEMA-OBJECTS-SNAPSHOT.json](SCHEMA-OBJECTS-SNAPSHOT.json). These are catalog snapshots, **not** a schema-only SQL dump and do not replace one.
 
 ## Application tables
 
