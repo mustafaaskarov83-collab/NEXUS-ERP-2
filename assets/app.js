@@ -422,34 +422,40 @@
     const importCommit=document.getElementById("org-import-commit");
     const importCompany=document.getElementById("org-import-company");
     importCompany.innerHTML='<option value="">Выберите компанию</option>'+companies.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join("");
-    let importRows=[],importHash="",importFileName="";
-    const normalizeImportHeader=value=>String(value??"").toLowerCase().replace(/[\s_().-]+/g," ").trim();
+    let importRows=[],importFileName="";
+    const normalizeImportHeader=value=>String(value??"").toLowerCase().replace(/[\\s_().-]+/g," ").trim();
     const importAliases={
-      position:["посада","должность","position"],
       department:["відділ","отдел","department"],
-      turkish_department_code:["код відділу","код отдела","код отдела для турции","department code"],
-      project_name:["проект","название проекта для турции","назва проекту","project"],
+      position:["посада","должность","position"],
       region:["регіон","регион","region"],
-      city:["місто","город","city"]
+      city:["місто","город","city"],
+      department_code:["код відділу","код отдела","код отдела для турции","department code"],
+      project:["проект","название проекта для турции","назва проекту","project"]
     };
-    function previewOrgImport(rows){
-      const departments=new Set(rows.map(r=>r.department).filter(Boolean));
-      const positions=new Set(rows.map(r=>r.position).filter(Boolean));
-      const mapped=rows.filter(r=>r.department&&r.position).length;
-      const catalogOnly=rows.filter(r=>(r.department&&!r.position)||(!r.department&&r.position)).length;
-      let html='<div class="notice">Строк: <strong>'+rows.length+'</strong> · Подразделений: <strong>'+departments.size+'</strong> · Должностей: <strong>'+positions.size+'</strong> · Связанных строк: <strong>'+mapped+'</strong> · Отдельных значений: <strong>'+catalogOnly+'</strong></div>';
-      html+='<p class="page-desc">Пустой отдел или должность допустимы: такие строки пополняют соответствующий справочник. Штатные ставки и карточки сотрудников не создаются.</p>';
-      html+='<div class="table-wrap"><table class="users-table"><thead><tr><th>Строка Excel</th><th>Отдел</th><th>Должность</th><th>Код отдела</th><th>Проект</th><th>Регион</th><th>Город</th></tr></thead><tbody>';
-      rows.slice(0,20).forEach(r=>{html+='<tr><td>'+r.source_row_number+'</td><td>'+escapeHtml(r.department||"—")+'</td><td>'+escapeHtml(r.position||"—")+'</td><td>'+escapeHtml(r.turkish_department_code||"—")+'</td><td>'+escapeHtml(r.project_name||"—")+'</td><td>'+escapeHtml(r.region||"—")+'</td><td>'+escapeHtml(r.city||"—")+'</td></tr>';});
-      html+='</tbody></table></div><p class="page-desc">Показаны первые '+Math.min(20,rows.length)+' строк. Пустые ячейки допустимы. Полностью одинаковые сочетания объединяются, разные аналитические значения сохраняются отдельно.</p>';
+    const importLabels={department:"Отдел",position:"Должность",region:"Регион",city:"Город",department_code:"Код отдела",project:"Проект"};
+    const distinctImportValues=field=>{
+      const seen=new Set(),values=[];
+      importRows.forEach(row=>{
+        const value=String(row[field]??"").trim(),key=value.toLocaleLowerCase();
+        if(value&&!seen.has(key)){seen.add(key);values.push(value);}
+      });
+      return values;
+    };
+    function previewOrgImport(){
+      const counts=Object.keys(importAliases).map(field=>({field,label:importLabels[field],count:distinctImportValues(field).length}));
+      let html='<div class="notice">Строк Excel: <strong>'+importRows.length+'</strong></div>';
+      html+='<div class="table-wrap"><table class="users-table"><thead><tr><th>Справочник</th><th>Уникальных значений</th></tr></thead><tbody>';
+      counts.forEach(item=>{html+='<tr><td>'+item.label+'</td><td><strong>'+item.count+'</strong></td></tr>';});
+      html+='</tbody></table></div>';
+      html+='<p class="page-desc">Пустые ячейки пропускаются. Повторы объединяются без учёта регистра и лишних пробелов. Исходное написание сохраняется. Каждая колонка загружается в свой независимый справочник.</p>';
       importPreview.innerHTML=html;
-      importCommit.disabled=!rows.length||!importCompany.value;
+      importCommit.disabled=!importRows.length||!importCompany.value;
     }
     document.getElementById("org-import-toggle").addEventListener("click",()=>{importPanel.hidden=!importPanel.hidden;});
     document.getElementById("org-import-cancel").addEventListener("click",()=>{importPanel.hidden=true;});
-    importCompany.addEventListener("change",()=>{if(importRows.length)previewOrgImport(importRows);});
+    importCompany.addEventListener("change",()=>{if(importRows.length)previewOrgImport();});
     document.getElementById("org-import-file").addEventListener("change",async event=>{
-      const file=event.target.files?.[0];importRows=[];importHash="";importFileName=file?.name||"";importCommit.disabled=true;
+      const file=event.target.files?.[0];importRows=[];importFileName=file?.name||"";importCommit.disabled=true;
       if(!file){importPreview.innerHTML='<p class="page-desc">Выберите Excel-файл.</p>';return;}
       try{
         if(!window.XLSX)throw new Error("Не подключена библиотека чтения Excel.");
@@ -459,43 +465,54 @@
         if(!sheet)throw new Error("В файле не найден лист с данными.");
         const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
         let headerIndex=-1,map={};
-        for(let i=0;i<Math.min(matrix.length,15);i++){
+        for(let i=0;i<Math.min(matrix.length,20);i++){
           const normalized=matrix[i].map(normalizeImportHeader),candidate={};
-          Object.entries(importAliases).forEach(([field,aliases])=>{const index=normalized.findIndex(v=>aliases.includes(v));if(index>=0)candidate[field]=index;});
-          if(candidate.position!==undefined&&candidate.department!==undefined){headerIndex=i;map=candidate;break;}
+          Object.entries(importAliases).forEach(([field,aliases])=>{
+            const index=normalized.findIndex(value=>aliases.includes(value));
+            if(index>=0)candidate[field]=index;
+          });
+          if(Object.keys(importAliases).every(field=>candidate[field]!==undefined)){headerIndex=i;map=candidate;break;}
         }
-        if(headerIndex<0)throw new Error("Не найдены обязательные колонки «Посада» и «Відділ».");
-        importRows=matrix.slice(headerIndex+1).map((cells,index)=>({
-          source_row_number:headerIndex+index+2,
-          position:String(cells[map.position]??"").trim(),
-          department:String(cells[map.department]??"").trim(),
-          turkish_department_code:map.turkish_department_code===undefined?"":String(cells[map.turkish_department_code]??"").trim(),
-          project_name:map.project_name===undefined?"":String(cells[map.project_name]??"").trim(),
-          region:map.region===undefined?"":String(cells[map.region]??"").trim(),
-          city:map.city===undefined?"":String(cells[map.city]??"").trim()
-        })).filter(r=>(r.position||r.department||r.turkish_department_code||r.project_name||r.region||r.city)&&!(["отдел","відділ"].includes(r.department.toLowerCase())&&["должность","посада"].includes(r.position.toLowerCase())));
-        const digest=await crypto.subtle.digest("SHA-256",bytes);
-        importHash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+        if(headerIndex<0)throw new Error("Не найдены все шесть колонок. Нужны: Отдел, Должность, Регион, Город, Код відділу, Проект.");
+        importRows=matrix.slice(headerIndex+1).map(cells=>{
+          const row={};
+          Object.keys(importAliases).forEach(field=>{row[field]=String(cells[map[field]]??"").trim();});
+          return row;
+        }).filter(row=>Object.values(row).some(value=>value!==""));
         if(!importRows.length)throw new Error("В файле нет строк с данными.");
-        previewOrgImport(importRows);
-        document.getElementById("org-import-message").textContent="Файл прочитан. Проверьте предварительный просмотр.";
-      }catch(error){importPreview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';document.getElementById("org-import-message").textContent="";}
+        previewOrgImport();
+        document.getElementById("org-import-message").textContent="Файл прочитан. Проверьте количество значений перед импортом.";
+      }catch(error){
+        importPreview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';
+        document.getElementById("org-import-message").textContent="";
+      }
     });
     importCommit.addEventListener("click",async()=>{
       const companyId=importCompany.value;
-      if(!companyId||!importRows.length||!importHash)return;
+      if(!companyId||!importRows.length)return;
       importCommit.disabled=true;importCommit.textContent="Импорт…";
       document.getElementById("org-import-message").textContent="";
       try{
-        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,company_id:companyId,file_name:importFileName,file_hash:importHash,rows:importRows}});
+        const {data,error}=await client.functions.invoke("org-structure-import",{body:{
+          tenant_id:tenant.id,company_id:companyId,file_name:importFileName,rows:importRows
+        }});
         if(error||!data?.success)throw new Error(data?.error||error?.message||"Импорт не выполнен.");
-        const msg=data.already_imported
-          ?"Этот файл уже импортировался ранее. Записей: "+data.imported_rows+"."
-          :"Импорт завершён. Строк: "+data.imported_rows+"; создано отделов: "+data.departments_created+"; должностей: "+data.positions_created+"; вариантов связей: "+(data.options_created??data.options??0)+". Штатные ставки и карточки сотрудников не создавались.";
-        document.getElementById("org-import-message").textContent=msg;
-        await loadOrg();
-      }catch(error){document.getElementById("org-import-message").textContent=error.message;}
-      finally{importCommit.textContent="Импортировать данные";importCommit.disabled=false;}
+        const labels=[
+          ["Отделы",data.departments_added],["Должности",data.positions_added],
+          ["Регионы",data.regions_added],["Города",data.cities_added],
+          ["Коды отделов",data.department_codes_added],["Проекты",data.projects_added]
+        ];
+        document.getElementById("org-import-message").textContent=
+          "Импорт завершён. Обработано строк: "+data.processed_rows+". Добавлено: "+
+          labels.map(([name,count])=>name+" — "+(count??0)).join("; ")+
+          ". Уже существующие значения сохранены, повторная загрузка файла разрешена.";
+        previewOrgImport();
+      }catch(error){
+        document.getElementById("org-import-message").textContent=error.message;
+      }finally{
+        importCommit.textContent="Импортировать данные";
+        importCommit.disabled=!importRows.length||!importCompany.value;
+      }
     });
     const depthOf=(unit)=>{
       let depth=0,parent=unit.parent_unit_id,seen=new Set([unit.id]);
