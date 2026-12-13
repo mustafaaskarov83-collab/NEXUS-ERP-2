@@ -369,7 +369,7 @@
     const contentRoot = document.querySelector(".content");
     if (!contentRoot) return;
     const fields = {
-      department:{label:"Отдел"},
+      department:{label:"Отделы"},
       position:{label:"Должности"},
       region:{label:"Регионы"},
       city:{label:"Города"},
