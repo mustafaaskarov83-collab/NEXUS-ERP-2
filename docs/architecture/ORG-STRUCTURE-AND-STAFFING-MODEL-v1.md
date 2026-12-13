@@ -121,7 +121,7 @@
 - менять расчёт фактической занятости и правила активности;
 - отключать или переименовывать `org-structure-import` и перечисленные RPC новой модели.
 
-Особое внимание: в `hr.employments` ещё присутствуют старые поля (в том числе `staffing_position_id`, `org_structure_option_id`, `turkish_department_code`, `project_name`, `region`, `city`). Их статус и зависимости должны быть установлены до очистки.
+Особое внимание: в `hr.employments` ещё присутствуют старые поля (в том числе `staffing_position_id`, `org_structure_option_id`, `organizational_unit_id`, `position_id`, `turkish_department_code`, `project_name`, `region`, `city`). Текущий список сотрудников всё ещё использует `hr.positions` как fallback для пустого `org_position`; триггер проверки scope использует `core.organizational_units` и `hr.positions`; старый capacity trigger и onboarding RPC используют `hr.staffing_positions`. Поэтому эти объекты нельзя объявлять полностью неиспользуемыми. Подробности и FK/trigger/function dependencies перечислены в [LEGACY-DEPENDENCIES.md](LEGACY-DEPENDENCIES.md).
 
 ## 6. Известные ограничения и незакрытые проверки
 
