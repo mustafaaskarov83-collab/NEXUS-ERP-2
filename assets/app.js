@@ -381,23 +381,23 @@
     let editingIndex = -1;
     let busy = false;
     contentRoot.innerHTML = `
-      <div class="eyebrow">${escapeHtml(tenant.name)}</div>
+      <div class="org-structure-page"><div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
         <div><h1 class="page-title">Оргструктура</h1><p class="page-desc">Шесть вкладок для управления значениями. Excel остаётся единым файлом с шестью колонками.</p></div>
         <div class="org-actions"><button class="primary" id="org-import-toggle">Загрузить Excel</button><button class="logout" id="org-refresh">Обновить</button></div>
       </div>
-      <section class="invite-panel" id="org-import-panel" hidden>
+      <section class="invite-panel org-import-panel" id="org-import-panel" hidden>
         <h2>Загрузка Excel-файла</h2>
         <p class="page-desc">Один файл с колонками: Отдел, Должность, Регион, Город, Код отдела, Проект. Импорт обновит строки из Excel, но сохранит значения, добавленные или изменённые вручную.</p>
         <div class="field"><label for="org-import-file">Excel-файл</label><input id="org-import-file" type="file" accept=".xlsx,.xls"></div>
         <div id="org-import-preview" class="users-result"><p class="page-desc">Выберите Excel-файл.</p></div>
         <div class="org-actions"><button class="primary" id="org-import-commit" disabled>Загрузить файл</button><button class="logout" id="org-import-close">Закрыть</button><span class="message" id="org-import-message"></span></div>
       </section>
-      <section class="users-panel">
+      <section class="users-panel org-structure-panel">
         <div class="users-toolbar"><h2>Справочники оргструктуры</h2><span class="badge" id="org-row-count">0 строк</span></div>
-        <div id="org-tabs" class="org-actions" style="gap:8px;flex-wrap:wrap;margin:12px 0 18px"></div>
-        <div id="org-tab-content" class="users-result"><p class="page-desc">Загрузка данных…</p></div>
-      </section>`;
+        <div id="org-tabs" class="org-tabs"></div>
+        <div id="org-tab-content" class="users-result org-tab-content"><p class="page-desc">Загрузка данных…</p></div>
+      </section></div>`;
     const panel=document.getElementById("org-import-panel");
     const preview=document.getElementById("org-import-preview");
     const commit=document.getElementById("org-import-commit");
@@ -431,7 +431,7 @@
       const body=values.length?values.map(editRow).join(""):'<tr><td colspan="3" class="page-desc">В этом справочнике пока нет значений.</td></tr>';
       tabContent.innerHTML=`
         <div class="users-toolbar"><h3>${label}</h3><span class="page-desc">Уникальных значений: ${values.length}</span></div>
-        <form id="org-add-form" class="org-form" style="margin:12px 0 18px">
+        <form id="org-add-form" class="org-form org-add-form">
           <div class="field"><label for="org-new-value">Добавить значение в раздел «${label}»</label><input id="org-new-value" name="value" maxlength="250" required placeholder="Введите новое значение"></div>
           <div class="org-actions"><button class="primary" type="submit">Добавить</button><span class="message" id="org-edit-message"></span></div>
         </form>
