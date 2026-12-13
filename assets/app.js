@@ -432,7 +432,8 @@
         const metric=staffingFor(value)||{approved_units:null,actual_units:0,difference:null,has_norm:false};
         const normInput=metric.has_norm?Number(metric.approved_units).toFixed(2):"";
         const difference=metric.has_norm?Number(metric.difference).toFixed(2):"—";
-        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><input type="number" min="0" max="100000" step="0.01" style="width:92px;padding:6px" data-norm-value="'+index+'" value="'+normInput+'" placeholder="Не задано"></td><td>'+Number(metric.actual_units||0).toFixed(2)+'</td><td>'+difference+'</td><td><button type="button" class="logout" data-save-norm="'+index+'">Сохранить норму</button></td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
+        const normStatus=metric.has_norm?"":"<small class='page-desc' style='display:block;margin-top:4px'>Контроль не настроен — оформление разрешено с предупреждением.</small>";
+        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><input type="number" min="0" max="100000" step="0.01" style="width:92px;padding:6px" data-norm-value="'+index+'" value="'+normInput+'" placeholder="Не задано">'+normStatus+'</td><td>'+Number(metric.actual_units||0).toFixed(2)+'</td><td>'+difference+'</td><td><button type="button" class="logout" data-save-norm="'+index+'">Сохранить норму</button></td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
       };
       const body=values.length?values.map(editRow).join(""):'<tr><td colspan="7" class="page-desc">В этом разделе пока нет значений.</td></tr>';
       tabContent.innerHTML=`
@@ -916,6 +917,14 @@
           }
           await loadEmployees();
           await openEmployeeCard(employeeId,{silent:true});
+          const warnings = Array.isArray(result.data?.capacity_warnings) ? result.data.capacity_warnings : [];
+          const refreshedForm = cardPanel.querySelector('[data-employment-id="' + form.dataset.employmentId + '"]');
+          const refreshedMessage = refreshedForm?.querySelector(".hr-employment-message");
+          if (refreshedMessage) {
+            refreshedMessage.textContent = warnings.length
+              ? "Сохранено. Внимание: " + warnings.map(item => item.message).join(" ")
+              : "Изменения сохранены.";
+          }
         });
       });
       if (silentRefresh) {
