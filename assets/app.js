@@ -394,7 +394,7 @@
         <div class="org-actions"><button class="primary" id="org-import-commit" disabled>Загрузить файл</button><button class="logout" id="org-import-close">Закрыть</button><span class="message" id="org-import-message"></span></div>
       </section>
       <section class="users-panel org-structure-panel">
-        <div class="users-toolbar"><h2>Справочники оргструктуры</h2><span class="badge" id="org-row-count">0 строк</span></div>
+        <div class="users-toolbar"><h2>Справочники оргструктуры</h2><span class="badge" id="org-row-count">0 строк</span></div><div class="field" style="max-width:360px;margin:8px 0 12px"><label for="org-staffing-company">Компания для штатных нормативов</label><select id="org-staffing-company"><option value="">Загрузка компаний…</option></select></div>
         <div id="org-tabs" class="org-tabs"></div>
         <div id="org-tab-content" class="users-result org-tab-content"><p class="page-desc">Загрузка данных…</p></div>
       </section></div>`;
@@ -404,7 +404,7 @@
     const importMessage=document.getElementById("org-import-message");
     const tabBar=document.getElementById("org-tabs");
     const tabContent=document.getElementById("org-tab-content");
-    let importRows=[],fileName="";
+    let importRows=[],fileName="",staffingCompanyId="",staffingItems=[];
     const norm=value=>String(value??"").toLowerCase().replace(/[\\s_().-]+/g," ").trim();
     const aliases={
       department:["відділ","отдел","department"],
@@ -427,19 +427,35 @@
     function renderTabContent(){
       const values=valuesFor(activeField);
       const label=fields[activeField].label;
-      const editRow=(value,index)=>'<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
-      const body=values.length?values.map(editRow).join(""):'<tr><td colspan="3" class="page-desc">В этом справочнике пока нет значений.</td></tr>';
+      const staffingFor=value=>staffingItems.find(item=>item.dimension===activeField&&item.value===value);
+      const editRow=(value,index)=>{
+        const metric=staffingFor(value)||{approved_units:0,actual_units:0,difference:0};
+        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><input type="number" min="0" max="100000" step="0.01" style="width:92px;padding:6px" data-norm-value="'+index+'" value="'+Number(metric.approved_units||0).toFixed(2)+'"></td><td>'+Number(metric.actual_units||0).toFixed(2)+'</td><td>'+Number(metric.difference||0).toFixed(2)+'</td><td><button type="button" class="logout" data-save-norm="'+index+'">Сохранить норму</button></td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
+      };
+      const body=values.length?values.map(editRow).join(""):'<tr><td colspan="7" class="page-desc">В этом разделе пока нет значений.</td></tr>';
       tabContent.innerHTML=`
         <div class="users-toolbar"><h3>${label}</h3><span class="page-desc">Уникальных значений: ${values.length}</span></div>
         <form id="org-add-form" class="org-form org-add-form">
           <div class="field"><label for="org-new-value">Добавить значение в раздел «${label}»</label><input id="org-new-value" name="value" maxlength="250" required placeholder="Введите новое значение"></div>
           <div class="org-actions"><button class="primary" type="submit">Добавить</button><span class="message" id="org-edit-message"></span></div>
         </form>
-        <div class="table-wrap"><table class="users-table"><thead><tr><th style="width:70px">№</th><th>Значение</th><th style="width:140px">Действие</th></tr></thead><tbody>${body}</tbody></table></div>
+        <div class="table-wrap"><table class="users-table"><thead><tr><th style="width:45px">№</th><th>Значение</th><th>Регламентировано</th><th>Фактически активно</th><th>Разница</th><th>Норма</th><th>Действие</th></tr></thead><tbody>${body}</tbody></table></div>
         <p class="page-desc" style="margin-top:12px">Изменение названия обновит это значение во всех строках Excel-таблицы и в карточках сотрудников, где оно уже выбрано.</p>`;
       document.getElementById("org-add-form").addEventListener("submit",event=>{
         event.preventDefault();void saveValue("add",null,document.getElementById("org-new-value").value);
       });
+      tabContent.querySelectorAll("[data-save-norm]").forEach(button=>button.addEventListener("click",async()=>{
+        const index=Number(button.dataset.saveNorm),value=values[index],input=tabContent.querySelector('[data-norm-value="'+index+'"]'),amount=Number(input?.value);
+        if(!staffingCompanyId){alert("Сначала выберите компанию.");return;}
+        if(!Number.isFinite(amount)||amount<0||amount>100000||Math.round(amount*100)!==amount*100){alert("Введите норму от 0 до 100000 с точностью до двух знаков.");return;}
+        button.disabled=true;button.textContent="Сохранение…";
+        try{
+          const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"staffing_norm_set",tenant_id:tenant.id,company_id:staffingCompanyId,dimension:activeField,value,approved_units:amount}});
+          if(error||!data?.success)throw new Error(data?.error||error?.message||"Не удалось сохранить норму.");
+          await loadStaffingSummary();renderTabContent();
+        }catch(error){alert(error.message);}
+        finally{button.disabled=false;button.textContent="Сохранить норму";}
+      }));
       tabContent.querySelectorAll("[data-edit-index]").forEach(button=>button.addEventListener("click",()=>{
         const index=Number(button.dataset.editIndex),oldValue=values[index];
         const next=window.prompt("Новое название для значения «"+oldValue+"»:",oldValue);
@@ -470,15 +486,30 @@
       preview.innerHTML='<p class="page-desc">Строк в Excel: <strong>'+importRows.length+'</strong>. Ниже показаны первые пять строк.</p><div class="table-wrap"><table class="users-table"><thead><tr>'+headers+'</tr></thead><tbody>'+sample+'</tbody></table></div>';
       commit.disabled=importRows.length===0;
     }
+    async function loadStaffingSummary(){
+      if(!staffingCompanyId){staffingItems=[];return;}
+      const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"staffing_summary",tenant_id:tenant.id,company_id:staffingCompanyId}});
+      if(error||!data?.success)throw new Error(data?.error||error?.message||"Не удалось загрузить штатные показатели.");
+      staffingItems=data.items||[];
+      const selector=document.getElementById("org-staffing-company"),companies=data.companies||[];
+      if(selector&&companies.length){selector.innerHTML=companies.map(company=>'<option value="'+escapeHtml(company.id)+'">'+escapeHtml(company.name)+'</option>').join("");selector.value=staffingCompanyId;}
+    }
     async function loadOrgData(){
       tabContent.innerHTML='<p class="page-desc">Загрузка данных…</p>';
       const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"list",tenant_id:tenant.id}});
       if(error||!data?.success){tabContent.innerHTML='<p class="message">'+escapeHtml(data?.error||error?.message||"Не удалось загрузить данные.")+'</p>';return;}
       rows=data.rows||[];
+      const selector=document.getElementById("org-staffing-company");
+      if(!staffingCompanyId&&selector?.value)staffingCompanyId=selector.value;
+      try{await loadStaffingSummary();}catch(error){tabContent.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';return;}
       const total=Object.keys(fields).reduce((sum,key)=>sum+valuesFor(key).length,0);
       document.getElementById("org-row-count").textContent=rows.length+" строк · "+total+" значений";
       renderTabs();renderTabContent();
     }
+    document.getElementById("org-staffing-company").addEventListener("change",async event=>{
+      staffingCompanyId=event.target.value;
+      try{await loadStaffingSummary();renderTabContent();}catch(error){tabContent.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';}
+    });
     document.getElementById("org-import-toggle").addEventListener("click",()=>{panel.hidden=!panel.hidden;});
     document.getElementById("org-import-close").addEventListener("click",()=>{panel.hidden=true;});
     document.getElementById("org-refresh").addEventListener("click",loadOrgData);
