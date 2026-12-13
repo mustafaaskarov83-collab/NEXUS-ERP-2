@@ -40,7 +40,7 @@ Both employment changes and norm changes acquire transaction-scoped advisory loc
 
 ## 3. Important boundaries
 
-- Missing norms currently permit the operation at the database level. The user-facing warning still needs to be added to the HR interface; a database trigger cannot return a structured warning as part of the existing RPC response.
+- Missing norms permit the operation at the database level. The HR employment-save flow now calls a service-role-only RPC after a successful save and returns a structured warning for each selected dimension without a company-scoped norm. The employee card displays that warning after refresh. The Org Structure page also labels rows with no norm as uncontrolled.
 - Future start dates do not reserve future capacity.
 - Scheduled future transfers and terminations are not implemented.
 - This protects the six current independent dimensions. It does not model a unique staffing-seat record assigned to one or more employees.
@@ -56,7 +56,7 @@ Both employment changes and norm changes acquire transaction-scoped advisory loc
 
 ## 5. Remaining acceptance tests
 
-- Missing norm: operation succeeds and HR UI displays a clear warning.
+- Missing norm: warning RPC was tested in a rollback transaction; it returned the expected department warning. The employee-card Edge Function is deployed with this RPC integration. Browser-level confirmation of the displayed warning is still pending.
 - All six dimensions are individually tested for an over-capacity rejection.
 - Transfer locks source and destination buckets and checks both sides atomically.
 - Parallel transactions competing for the last available fraction: only one may succeed.
