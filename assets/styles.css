@@ -28,3 +28,38 @@
 @media(max-width:600px){.staffing-filters{grid-template-columns:1fr}.staffing-metric strong{font-size:19px}}
 
 .candidate-admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.candidate-admin-grid>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0d1726}.candidate-admin-grid strong{overflow-wrap:anywhere}.users-table{width:100%;border-collapse:collapse}.users-table th,.users-table td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:12px}.users-table th{color:var(--muted);font-weight:600}.users-table small{color:var(--muted)}.users-table a{color:#9bb4ff}@media(max-width:650px){.candidate-admin-grid{grid-template-columns:1fr}.users-table{min-width:720px}}
+
+/* Compact layout for the single-file organizational structure workspace */
+.org-structure-page .users-heading{margin:4px 0 14px;align-items:center}
+.org-structure-page .page-title{font-size:25px;margin:5px 0 4px}
+.org-structure-page .org-actions{gap:8px}
+.org-structure-page .org-actions .primary,.org-structure-page .org-actions .logout{padding:8px 12px;font-size:11px}
+.org-structure-page .invite-panel,.org-structure-page .users-panel{padding:14px 16px;margin:10px 0;border-radius:11px}
+.org-structure-page .users-toolbar{margin-bottom:9px}
+.org-structure-page .users-toolbar h2{font-size:13px}
+.org-structure-page .org-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.org-structure-page .org-tabs button{width:auto;min-width:0;margin:0;padding:7px 10px;border-radius:7px;font-size:11px;font-weight:600}
+.org-structure-page .org-tabs .primary{background:#526fe0}
+.org-structure-page .org-tab-content .users-toolbar{margin:2px 0 8px}
+.org-structure-page .org-tab-content h3{font-size:13px;margin:0}
+.org-structure-page .org-add-form{display:flex;align-items:flex-end;gap:10px;margin:6px 0 10px;max-width:720px}
+.org-structure-page .org-add-form .field{flex:1;min-width:220px;margin:0}
+.org-structure-page .org-add-form .field label{font-size:11px}
+.org-structure-page .org-add-form input{padding:8px 10px;font-size:12px}
+.org-structure-page .org-add-form .org-actions{flex:0 0 auto;margin:0}
+.org-structure-page .org-add-form .org-actions .primary{min-width:90px;padding:8px 13px}
+.org-structure-page .users-table th{padding:8px 10px;font-size:9px}
+.org-structure-page .users-table td{padding:8px 10px;font-size:11px}
+.org-structure-page .users-table .logout{padding:6px 9px;font-size:10px}
+.org-structure-page .org-tab-content>.page-desc{font-size:11px;margin-top:8px!important}
+.org-structure-page .org-import-panel h2{font-size:14px;margin-bottom:5px}
+.org-structure-page .org-import-panel .page-desc{font-size:11px;line-height:1.45}
+.org-structure-page .org-import-panel .field{margin:10px 0}
+.org-structure-page .org-import-panel .field input{padding:8px 10px;font-size:12px}
+.org-structure-page .org-import-panel .org-actions{margin-top:6px}
+@media(max-width:650px){
+  .org-structure-page .org-add-form{display:grid;grid-template-columns:1fr}
+  .org-structure-page .org-add-form .field{min-width:0}
+  .org-structure-page .org-add-form .org-actions{align-items:stretch}
+  .org-structure-page .org-tabs button{flex:1 1 auto}
+}
