@@ -487,12 +487,11 @@
       commit.disabled=importRows.length===0;
     }
     async function loadStaffingSummary(){
-      if(!staffingCompanyId){staffingItems=[];return;}
-      const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"staffing_summary",tenant_id:tenant.id,company_id:staffingCompanyId}});
+      const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"staffing_summary",tenant_id:tenant.id,company_id:staffingCompanyId||null}});
       if(error||!data?.success)throw new Error(data?.error||error?.message||"Не удалось загрузить штатные показатели.");
-      staffingItems=data.items||[];
+      staffingItems=data.items||[];staffingCompanyId=data.company_id||"";
       const selector=document.getElementById("org-staffing-company"),companies=data.companies||[];
-      if(selector&&companies.length){selector.innerHTML=companies.map(company=>'<option value="'+escapeHtml(company.id)+'">'+escapeHtml(company.name)+'</option>').join("");selector.value=staffingCompanyId;}
+      if(selector){selector.innerHTML=companies.length?companies.map(company=>'<option value="'+escapeHtml(company.id)+'">'+escapeHtml(company.name)+'</option>').join(""):'<option value="">Нет активных компаний</option>';selector.value=staffingCompanyId;}
     }
     async function loadOrgData(){
       tabContent.innerHTML='<p class="page-desc">Загрузка данных…</p>';
