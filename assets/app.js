@@ -449,6 +449,7 @@
       tabContent.querySelectorAll("[data-save-norm]").forEach(button=>button.addEventListener("click",async()=>{
         const index=Number(button.dataset.saveNorm),value=values[index],input=tabContent.querySelector('[data-norm-value="'+index+'"]'),amount=Number(input?.value);
         if(!staffingCompanyId){alert("Сначала выберите компанию.");return;}
+        if(!input||input.value.trim()===""){alert("Укажите регламентированное количество. Для нулевой нормы введите 0.");return;}
         if(!Number.isFinite(amount)||amount<0||amount>100000||Math.round(amount*100)!==amount*100){alert("Введите норму от 0 до 100000 с точностью до двух знаков.");return;}
         button.disabled=true;button.textContent="Сохранение…";
         try{
