@@ -57,11 +57,9 @@ Both employment changes and norm changes acquire transaction-scoped advisory loc
 ## 5. Remaining acceptance tests
 
 - Missing norm: warning RPC was tested in a rollback transaction; it returned the expected department warning. The employee-card Edge Function is deployed with this RPC integration. Browser-level confirmation of the displayed warning is still pending.
-- All six dimensions are individually tested for an over-capacity rejection.
-- Transfer locks source and destination buckets and checks both sides atomically.
-- Parallel transactions competing for the last available fraction: only one may succeed.
-- Concurrent norm reduction and employment creation cannot bypass one another.
-- Employee reactivation is rejected if it would exceed any configured norm.
-- Company isolation is verified for every capacity key.
+- All six dimensions were independently tested: assignment into a zero-norm bucket was rejected for each one. Test writes were rolled back.
+- Parallel transactions competing for a 1.00 FTE department norm were tested: the first assignment succeeded; the concurrent second assignment was rejected at 2.00 FTE. Temporary test records and employment values were restored; counts returned to baseline.
+- Reducing a norm below current occupancy was rejected in a rollback test.
+- Transfer between source and destination buckets, concurrent norm reduction versus employment creation, employee reactivation, and company isolation still need dedicated tests.
 
 Do not declare the feature fully accepted until the remaining tests pass.
