@@ -20,6 +20,7 @@ These areas are implemented to varying degrees. The end-to-end business workflow
 The official model is documented in:
 
 - [Official org structure and staffing model v1](docs/architecture/ORG-STRUCTURE-AND-STAFFING-MODEL-v1.md)
+- [Legacy dependency register](docs/architecture/LEGACY-DEPENDENCIES.md)
 
 Short version:
 
@@ -37,7 +38,7 @@ The current Supabase migration history contains 80 applied records. The reposito
 
 All 14 currently deployed Edge Function entrypoints now have matching `index.ts` files in this repository; the sources were compared byte-for-byte against deployed code on 2026-12-14.
 
-The migration history and remaining recovery work are tracked in [Migration reconciliation](docs/database/MIGRATION-RECONCILIATION.md).
+The migration history and remaining recovery work are tracked in [Migration reconciliation](docs/database/MIGRATION-RECONCILIATION.md). The current table inventory is in [Schema inventory](docs/database/SCHEMA-INVENTORY.md).
 
 **The project is not yet proven reproducible from GitHub alone.** A complete schema-only SQL dump and clean-install verification are still outstanding. Do not claim that a fresh environment can be rebuilt from the repository until those checks pass.
 
