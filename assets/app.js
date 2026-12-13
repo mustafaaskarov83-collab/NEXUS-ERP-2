@@ -1234,7 +1234,7 @@
             <div class="module-grid">
               <article class="module"><div class="module-symbol">▦</div><h3>Компании</h3><p>Компании и структура группы предприятий.</p></article>
               <article class="module"><div class="module-symbol">♙</div><h3>Пользователи</h3><p>Учётные записи и доступ к системе.</p></article>
-              <article class="module"><div class="module-symbol">♧</div><h3>Справочники оргструктуры</h3><p>Подразделения и иерархия управления.</p></article>
+              <article class="module"><div class="module-symbol">♧</div><h3>Оргструктура</h3><p>Один Excel-файл с шестью колонками для выпадающих списков в карточках сотрудников.</p></article>
               <article class="module"><div class="module-symbol">⚿</div><h3>Роли и права</h3><p>Назначение полномочий пользователям.</p></article>
               <article class="module" id="hr-module-card" role="button" tabindex="0"><div class="module-symbol">▤</div><h3>Кадры</h3><p>Сотрудники и трудовые отношения.</p></article>
               <article class="module"><div class="module-symbol">◷</div><h3>Аудит</h3><p>История важных действий в системе.</p></article>
