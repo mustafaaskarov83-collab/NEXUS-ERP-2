@@ -907,7 +907,7 @@
       registration_address:"Адрес регистрации",actual_address:"Фактический адрес"
     };
     const employeeEventLabels={hired:"Приём",transferred:"Перевод",position_changed:"Изменение должности",status_changed:"Изменение статуса",terminated:"Увольнение",data_corrected:"Корректировка данных"};
-    const employmentFieldLabels={company_id:"Компания",organizational_unit_id:"Подразделение",position_id:"Должность",staffing_position_id:"Штатная позиция",staffing_fraction:"Доля ставки",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
+    const employmentFieldLabels={company_id:"Компания",department_id:"Отдел",position_id:"Должность",department_code_id:"Код отдела",project_id:"Проект",region_id:"Регион",city_id:"Город",employment_type:"Тип занятости",status:"Статус",start_date:"Дата начала",end_date:"Дата окончания",hiring_order_number:"Номер приказа",hiring_order_date:"Дата приказа",employment_contract_number:"Номер договора",employment_contract_date:"Дата договора",employment_contract_end_date:"Срок договора",work_schedule:"График работы",salary_amount:"Оклад",salary_currency:"Валюта"};
     function translateFieldObject(values) {
       if(!values || typeof values!=="object") return "";
       return Object.entries(values).map(([key,value])=>(employmentFieldLabels[key]||employeeFieldLabels[key]||key)+": "+(value==null?"":typeof value==="object"?JSON.stringify(value):String(value))).join("\n");
