@@ -368,65 +368,122 @@
     const tenant = context.tenants[0];
     const contentRoot = document.querySelector(".content");
     if (!contentRoot) return;
+    const fields = {
+      department:{label:"Отдел"},
+      position:{label:"Должности"},
+      region:{label:"Регионы"},
+      city:{label:"Города"},
+      department_code:{label:"Коды отделов"},
+      project:{label:"Проекты"}
+    };
+    let rows = [];
+    let activeField = "department";
+    let editingIndex = -1;
+    let busy = false;
     contentRoot.innerHTML = `
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
-        <div><h1 class="page-title">Оргструктура</h1><p class="page-desc">Один Excel-файл с шестью колонками. Его строки используются как источник вариантов для выпадающих списков в карточке сотрудника.</p></div>
+        <div><h1 class="page-title">Оргструктура</h1><p class="page-desc">Шесть вкладок для управления значениями. Excel остаётся единым файлом с шестью колонками.</p></div>
         <div class="org-actions"><button class="primary" id="org-import-toggle">Загрузить Excel</button><button class="logout" id="org-refresh">Обновить</button></div>
       </div>
       <section class="invite-panel" id="org-import-panel" hidden>
-        <h2>Загрузка файла оргструктуры</h2>
-        <p class="page-desc">Файл должен содержать шесть колонок: Отдел, Должность, Регион, Город, Код отдела, Проект. Новая загрузка заменит предыдущий набор строк целиком.</p>
+        <h2>Загрузка Excel-файла</h2>
+        <p class="page-desc">Один файл с колонками: Отдел, Должность, Регион, Город, Код отдела, Проект. Импорт обновит строки из Excel, но сохранит значения, добавленные или изменённые вручную.</p>
         <div class="field"><label for="org-import-file">Excel-файл</label><input id="org-import-file" type="file" accept=".xlsx,.xls"></div>
         <div id="org-import-preview" class="users-result"><p class="page-desc">Выберите Excel-файл.</p></div>
         <div class="org-actions"><button class="primary" id="org-import-commit" disabled>Загрузить файл</button><button class="logout" id="org-import-close">Закрыть</button><span class="message" id="org-import-message"></span></div>
       </section>
       <section class="users-panel">
-        <div class="users-toolbar"><h2>Загруженная таблица</h2><span class="badge" id="org-row-count">0 строк</span></div>
-        <div id="org-data-table" class="users-result"><p class="page-desc">Загрузка данных…</p></div>
+        <div class="users-toolbar"><h2>Справочники оргструктуры</h2><span class="badge" id="org-row-count">0 строк</span></div>
+        <div id="org-tabs" class="org-actions" style="gap:8px;flex-wrap:wrap;margin:12px 0 18px"></div>
+        <div id="org-tab-content" class="users-result"><p class="page-desc">Загрузка данных…</p></div>
       </section>`;
     const panel=document.getElementById("org-import-panel");
     const preview=document.getElementById("org-import-preview");
     const commit=document.getElementById("org-import-commit");
-    const message=document.getElementById("org-import-message");
-    let rows=[],fileName="";
-    const fields={
-      department:{label:"Отдел",aliases:["відділ","отдел","department"]},
-      position:{label:"Должность",aliases:["посада","должность","position"]},
-      region:{label:"Регион",aliases:["регіон","регион","region"]},
-      city:{label:"Город",aliases:["місто","город","city"]},
-      department_code:{label:"Код отдела",aliases:["код відділу","код отдела","код отдела для турции","department code"]},
-      project:{label:"Проект",aliases:["проект","название проекта для турции","назва проекту","project"]}
+    const importMessage=document.getElementById("org-import-message");
+    const tabBar=document.getElementById("org-tabs");
+    const tabContent=document.getElementById("org-tab-content");
+    let importRows=[],fileName="";
+    const norm=value=>String(value??"").toLowerCase().replace(/[\\s_().-]+/g," ").trim();
+    const aliases={
+      department:["відділ","отдел","department"],
+      position:["посада","должность","position"],
+      region:["регіон","регион","region"],
+      city:["місто","город","city"],
+      department_code:["код відділу","код отдела","код отдела для турции","department code"],
+      project:["проект","название проекта для турции","назва проекту","project"]
     };
-    const norm=value=>String(value??"").toLowerCase().replace(/[\s_().-]+/g," ").trim();
-    const distinctCount=key=>new Set(rows.map(row=>String(row[key]??"").trim().toLocaleLowerCase()).filter(Boolean)).size;
-    function renderPreview(){
-      const headers=Object.values(fields).map(meta=>'<th>'+meta.label+'</th>').join("");
-      const counts=Object.keys(fields).map(key=>'<td>'+distinctCount(key)+'</td>').join("");
-      const sample=rows.slice(0,5).map(row=>'<tr>'+Object.keys(fields).map(key=>'<td>'+escapeHtml(row[key]||"")+'</td>').join("")+'</tr>').join("");
-      preview.innerHTML='<p class="page-desc">Строк в файле: <strong>'+rows.length+'</strong>. Уникальных значений по колонкам: </p>'+
-        '<div class="table-wrap"><table class="users-table"><thead><tr>'+headers+'</tr></thead><tbody><tr>'+counts+'</tr>'+sample+'</tbody></table></div>'+
-        '<p class="page-desc">Показаны первые пять строк. Пустые ячейки сохраняются пустыми; исходные строки и их сочетания не перемешиваются.</p>';
-      commit.disabled=rows.length===0;
+    const valuesFor=field=>[...new Set(rows.map(row=>String(row[field]??"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
+    function renderTabs(){
+      tabBar.innerHTML=Object.entries(fields).map(([key,meta])=>{
+        const count=valuesFor(key).length;
+        return '<button type="button" class="'+(activeField===key?'primary':'logout')+'" data-field="'+key+'">'+meta.label+' ('+count+')</button>';
+      }).join("");
+      tabBar.querySelectorAll("[data-field]").forEach(button=>button.addEventListener("click",()=>{
+        activeField=button.dataset.field;editingIndex=-1;renderTabs();renderTabContent();
+      }));
+    }
+    function renderTabContent(){
+      const values=valuesFor(activeField);
+      const label=fields[activeField].label;
+      const editRow=(value,index)=>'<tr><td>'+(index+1)+'</td><td>'+escapeHtml(value)+'</td><td><button type="button" class="logout" data-edit-index="'+index+'">Изменить</button></td></tr>';
+      const body=values.length?values.map(editRow).join(""):'<tr><td colspan="3" class="page-desc">В этом справочнике пока нет значений.</td></tr>';
+      tabContent.innerHTML=`
+        <div class="users-toolbar"><h3>${label}</h3><span class="page-desc">Уникальных значений: ${values.length}</span></div>
+        <form id="org-add-form" class="org-form" style="margin:12px 0 18px">
+          <div class="field"><label for="org-new-value">Добавить значение в раздел «${label}»</label><input id="org-new-value" name="value" maxlength="250" required placeholder="Введите новое значение"></div>
+          <div class="org-actions"><button class="primary" type="submit">Добавить</button><span class="message" id="org-edit-message"></span></div>
+        </form>
+        <div class="table-wrap"><table class="users-table"><thead><tr><th style="width:70px">№</th><th>Значение</th><th style="width:140px">Действие</th></tr></thead><tbody>${body}</tbody></table></div>
+        <p class="page-desc" style="margin-top:12px">Изменение названия обновит это значение во всех строках Excel-таблицы и в карточках сотрудников, где оно уже выбрано.</p>`;
+      document.getElementById("org-add-form").addEventListener("submit",event=>{
+        event.preventDefault();void saveValue("add",null,document.getElementById("org-new-value").value);
+      });
+      tabContent.querySelectorAll("[data-edit-index]").forEach(button=>button.addEventListener("click",()=>{
+        const index=Number(button.dataset.editIndex),oldValue=values[index];
+        const next=window.prompt("Новое название для значения «"+oldValue+"»:",oldValue);
+        if(next===null)return;
+        void saveValue("rename",oldValue,next);
+      }));
+    }
+    async function saveValue(operation,oldValue,newValue){
+      const message=document.getElementById("org-edit-message");
+      if(busy)return;
+      if(!String(newValue??"").trim()){if(message)message.textContent="Введите значение.";return;}
+      busy=true;
+      if(message)message.textContent="Сохранение…";
+      try{
+        const {data,error}=await client.functions.invoke("org-structure-import",{body:{
+          action:"manage",tenant_id:tenant.id,field:activeField,operation,old_value:oldValue,new_value:String(newValue).trim()
+        }});
+        if(error||!data?.success)throw new Error(data?.error||error?.message||"Не удалось сохранить значение.");
+        await loadOrgData();
+        const target=document.getElementById("org-edit-message");
+        if(target)target.textContent=operation==="add"?"Значение добавлено.":"Изменение сохранено. Обновлено карточек сотрудников: "+(data.updated_employments||0)+".";
+      }catch(error){if(message)message.textContent=error.message;else alert(error.message);}
+      finally{busy=false;}
+    }
+    function renderImportPreview(){
+      const headers=Object.entries(fields).map(([key,meta])=>'<th>'+({department:"Отдел",position:"Должность",region:"Регион",city:"Город",department_code:"Код отдела",project:"Проект"}[key])+'</th>').join("");
+      const sample=importRows.slice(0,5).map(row=>'<tr>'+Object.keys(fields).map(key=>'<td>'+escapeHtml(row[key]||"")+'</td>').join("")+'</tr>').join("");
+      preview.innerHTML='<p class="page-desc">Строк в Excel: <strong>'+importRows.length+'</strong>. Ниже показаны первые пять строк.</p><div class="table-wrap"><table class="users-table"><thead><tr>'+headers+'</tr></thead><tbody>'+sample+'</tbody></table></div>';
+      commit.disabled=importRows.length===0;
     }
     async function loadOrgData(){
-      const target=document.getElementById("org-data-table");
-      target.innerHTML='<p class="page-desc">Загрузка таблицы…</p>';
+      tabContent.innerHTML='<p class="page-desc">Загрузка данных…</p>';
       const {data,error}=await client.functions.invoke("org-structure-import",{body:{action:"list",tenant_id:tenant.id}});
-      if(error||!data?.success){target.innerHTML='<p class="message">'+escapeHtml(data?.error||error?.message||"Не удалось загрузить таблицу.")+'</p>';return;}
-      const saved=data.rows||[];
-      document.getElementById("org-row-count").textContent=saved.length+" строк";
-      if(!saved.length){target.innerHTML='<p class="page-desc">Файл ещё не загружен.</p>';return;}
-      const keys=Object.keys(fields);
-      target.innerHTML='<div class="table-wrap"><table class="users-table"><thead><tr>'+keys.map(key=>'<th>'+fields[key].label+'</th>').join("")+'</tr></thead><tbody>'+
-        saved.map(row=>'<tr>'+keys.map(key=>'<td>'+escapeHtml(row[key]||"")+'</td>').join("")+'</tr>').join("")+
-        '</tbody></table></div>';
+      if(error||!data?.success){tabContent.innerHTML='<p class="message">'+escapeHtml(data?.error||error?.message||"Не удалось загрузить данные.")+'</p>';return;}
+      rows=data.rows||[];
+      const total=Object.keys(fields).reduce((sum,key)=>sum+valuesFor(key).length,0);
+      document.getElementById("org-row-count").textContent=rows.length+" строк · "+total+" значений";
+      renderTabs();renderTabContent();
     }
     document.getElementById("org-import-toggle").addEventListener("click",()=>{panel.hidden=!panel.hidden;});
     document.getElementById("org-import-close").addEventListener("click",()=>{panel.hidden=true;});
     document.getElementById("org-refresh").addEventListener("click",loadOrgData);
     document.getElementById("org-import-file").addEventListener("change",async event=>{
-      const file=event.target.files?.[0];rows=[];fileName=file?.name||"";commit.disabled=true;
+      const file=event.target.files?.[0];importRows=[];fileName=file?.name||"";commit.disabled=true;
       if(!file){preview.innerHTML='<p class="page-desc">Выберите Excel-файл.</p>';return;}
       try{
         if(!window.XLSX)throw new Error("Не подключена библиотека чтения Excel.");
@@ -437,25 +494,25 @@
         let header=-1,map={};
         for(let i=0;i<Math.min(matrix.length,20);i++){
           const cells=matrix[i].map(norm),candidate={};
-          Object.entries(fields).forEach(([key,meta])=>{const index=cells.findIndex(value=>meta.aliases.includes(value));if(index>=0)candidate[key]=index;});
+          Object.entries(aliases).forEach(([key,names])=>{const index=cells.findIndex(value=>names.includes(value));if(index>=0)candidate[key]=index;});
           if(Object.keys(fields).every(key=>candidate[key]!==undefined)){header=i;map=candidate;break;}
         }
         if(header<0)throw new Error("Не найдены все шесть заголовков: Отдел, Должность, Регион, Город, Код отдела, Проект.");
-        rows=matrix.slice(header+1).map(cells=>Object.fromEntries(Object.keys(fields).map(key=>[key,String(cells[map[key]]??"").trim()]))).filter(row=>Object.values(row).some(Boolean));
-        if(!rows.length)throw new Error("В файле нет строк с данными.");
-        renderPreview();message.textContent="Файл прочитан. Проверьте строки перед загрузкой.";
-      }catch(error){preview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';message.textContent="";}
+        importRows=matrix.slice(header+1).map(cells=>Object.fromEntries(Object.keys(fields).map(key=>[key,String(cells[map[key]]??"").trim()]))).filter(row=>Object.values(row).some(Boolean));
+        if(!importRows.length)throw new Error("В файле нет строк с данными.");
+        renderImportPreview();importMessage.textContent="Файл прочитан. Проверьте данные перед загрузкой.";
+      }catch(error){preview.innerHTML='<p class="message">'+escapeHtml(error.message)+'</p>';importMessage.textContent="";}
     });
     commit.addEventListener("click",async()=>{
-      if(!rows.length)return;
-      commit.disabled=true;commit.textContent="Загрузка…";message.textContent="";
+      if(!importRows.length)return;
+      commit.disabled=true;commit.textContent="Загрузка…";importMessage.textContent="";
       try{
-        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,file_name:fileName,rows}});
+        const {data,error}=await client.functions.invoke("org-structure-import",{body:{tenant_id:tenant.id,file_name:fileName,rows:importRows}});
         if(error||!data?.success)throw new Error(data?.error||error?.message||"Импорт не выполнен.");
-        message.textContent="Файл загружен. Сохранено строк: "+data.stored_rows+".";
+        importMessage.textContent="Excel загружен. Импортировано строк: "+data.stored_rows+". Ручные значения сохранены.";
         panel.hidden=true;await loadOrgData();
-      }catch(error){message.textContent=error.message;}
-      finally{commit.textContent="Загрузить файл";commit.disabled=!rows.length;}
+      }catch(error){importMessage.textContent=error.message;}
+      finally{commit.textContent="Загрузить файл";commit.disabled=!importRows.length;}
     });
     await loadOrgData();
   }
