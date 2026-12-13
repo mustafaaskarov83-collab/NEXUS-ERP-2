@@ -191,11 +191,13 @@ The comparison covers the returned `index.ts` source. Runtime settings such as `
 - [x] Compare migration names.
 - [x] Retrieve all 14 deployed Edge Function entrypoints.
 - [x] Restore missing Edge Function source files and synchronize stale entrypoints.
-- [ ] Obtain a true schema-only SQL dump (including tables, constraints, indexes, policies, triggers, views, functions, grants, and extensions).
+- [x] Capture live table/column/key metadata for all 50 application tables in `SCHEMA-METADATA-SNAPSHOT.json`.
+- [x] Capture 140 indexes, 8 triggers and trigger function bodies, 67 routines, 393 table grants, views, policies and 5 installed extensions in `SCHEMA-OBJECTS-SNAPSHOT.json`.
+- [ ] Obtain a true schema-only SQL dump (including ownership, ACL defaults, sequences, types/domains, event triggers and complete recreation semantics).
 - [ ] Review schema dump against the repository and mark the baseline reproducible.
 - [ ] Establish a clean-install verification path.
 
-A table inventory or generated TypeScript types are not substitutes for a schema-only SQL dump. The connected Supabase operations available in this session expose schema metadata and SQL execution but do not provide a native `pg_dump --schema-only` export. The baseline dump remains open until it can be generated from a database connection with the appropriate read-only credentials or another trusted export mechanism.
+A table inventory or generated TypeScript types are not substitutes for a schema-only SQL dump. The connected Supabase operations available in this session expose schema metadata and SQL execution but do not provide a native `pg_dump --schema-only` export. The two JSON snapshots are useful catalog evidence, but they are not replayable DDL and must not be represented as a full backup. The baseline dump remains open until it can be generated with Supabase CLI/pg_dump from a database connection using appropriate read-only credentials or another trusted export mechanism. Do not send database passwords or secret keys in chat.
 
 ## Required rule for future changes
 
