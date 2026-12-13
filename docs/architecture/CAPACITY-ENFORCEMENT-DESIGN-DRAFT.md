@@ -1,17 +1,11 @@
-# Draft: transaction-safe capacity enforcement for the new staffing model
+# NEXUS ERP 2.0 — New-model staffing capacity enforcement
 
-Status: **design proposal — not approved and not implemented**  
-Date: 2026-12-14
+Status: **database guard implemented; UI warning and concurrency stress test remain**  
+Decision date: 2026-12-14
 
-## 1. Current problem
+## 1. Approved business rule
 
-The active capacity trigger protects the legacy `hr.staffing_positions` model through `employments.staffing_position_id`. New org-structure norms live in `hr.org_structure_staffing_norms` and are currently used for summary display only.
-
-The new model can therefore display a negative difference but does not yet prevent an over-capacity hire or transfer.
-
-## 2. Capacity model proposed
-
-Keep the existing six-dimensional design. For each employment, check each populated dimension independently:
+The six Excel-backed dimensions are independently controlled per tenant and company:
 
 - department
 - position
@@ -20,72 +14,54 @@ Keep the existing six-dimensional design. For each employment, check each popula
 - department code
 - project
 
-The capacity bucket key is:
+For each populated dimension:
 
-`tenant_id + company_id + dimension + value`
+- A configured norm is enforced.
+- An explicit norm of zero blocks any positive occupancy.
+- If no norm row exists, the change is permitted (permissive policy).
+- Current occupancy is measured as FTE for active employments of active employees whose employment dates include today.
+- Future start dates do not reserve today's capacity.
 
-For a proposed employment change, calculate the resulting FTE in every affected bucket. A change is valid only when every applicable bucket remains within its approved units.
+The six dimensions remain independent buckets. This does not create a separate per-seat entity or a seventh combined catalog.
 
-This preserves the user's existing rule that each of the six tabs has its own approved norm and actual FTE column. It does not invent a seventh combined catalog or a per-seat entity.
+## 2. Implemented database protection
 
-## 3. Transaction algorithm
+Migration: `20261214010000_enforce_org_staffing_capacity.sql`
 
-The validator must run inside the same database transaction as the employment write:
+The migration adds database triggers for:
 
-1. Load and lock the employment being changed, if any.
-2. Resolve old and proposed company plus all six old/new dimension values.
-3. Build the distinct affected capacity-bucket keys.
-4. Acquire transaction-scoped locks for those keys in a deterministic sorted order. This prevents two concurrent hires from both reading the same free capacity and exceeding it.
-5. Read approved norms for the proposed buckets.
-6. Calculate actual FTE at the relevant effective date, excluding the employment being changed and then including its proposed state.
-7. Reject the entire transaction if any applicable bucket would exceed its approved units.
-8. Save employment fields and history only after every capacity check passes.
+- inserts and updates to employment company, status, dates, FTE and all six new org fields;
+- reactivation of an employee, which can make existing employments count again;
+- inserts and changes to staffing norms, preventing a norm from being lowered below current occupied FTE.
 
-The norm-setting operation must use the same bucket lock before lowering a norm, otherwise a norm can be reduced concurrently with a hire.
+The existing legacy trigger based on `staffing_position_id` remains in place. The new guard does not replace or delete legacy objects.
 
-## 4. Operation coverage
+Both employment changes and norm changes acquire transaction-scoped advisory locks using the same tenant/company/dimension/value key. Locks are acquired in deterministic order for the affected source and destination buckets.
 
-The same validator must be called from all paths that can affect staffing occupancy:
+## 3. Important boundaries
 
-- candidate-to-employee conversion / initial employment creation;
-- direct employee onboarding;
-- employment updates changing company, status, dates, FTE or any of the six org dimensions;
-- transfer between companies or org values;
-- termination or end-date changes;
-- norm reductions.
+- Missing norms currently permit the operation at the database level. The user-facing warning still needs to be added to the HR interface; a database trigger cannot return a structured warning as part of the existing RPC response.
+- Future start dates do not reserve future capacity.
+- Scheduled future transfers and terminations are not implemented.
+- This protects the six current independent dimensions. It does not model a unique staffing-seat record assigned to one or more employees.
 
-The guard must not depend on the legacy `staffing_position_id` field.
+## 4. Verification completed
 
-## 5. Date semantics
+- Migration was saved in GitHub before it was applied to Supabase.
+- Database confirms all three new trigger paths are installed.
+- Transactional rollback test confirmed that a zero norm blocks assignment.
+- Transactional rollback test confirmed that a norm cannot be lowered below current occupancy.
+- After tests, live counts remained unchanged: 3 employees, 3 employments, 132 norms, 11 employment events.
+- No test data was retained.
 
-The current implementation rejects future-dated employment changes but allows a future `start_date`. The design must distinguish:
+## 5. Remaining acceptance tests
 
-- current occupancy (what is counted today);
-- planned occupancy on a future employment start date.
+- Missing norm: operation succeeds and HR UI displays a clear warning.
+- All six dimensions are individually tested for an over-capacity rejection.
+- Transfer locks source and destination buckets and checks both sides atomically.
+- Parallel transactions competing for the last available fraction: only one may succeed.
+- Concurrent norm reduction and employment creation cannot bypass one another.
+- Employee reactivation is rejected if it would exceed any configured norm.
+- Company isolation is verified for every capacity key.
 
-A future start must not consume today's actual FTE, but it should be checked against capacity on its planned start date if the system intends to reserve capacity in advance.
-
-Future-dated transfers and terminations are not yet supported as scheduled changes. Do not silently claim they are.
-
-## 6. Tests required before release
-
-- A hire that stays within all configured norms succeeds.
-- A hire that exceeds any one configured dimension fails and leaves no partial employee/employment/event/candidate-link changes.
-- A transfer checks destination buckets and releases source buckets atomically.
-- A termination releases occupancy according to the effective-date rule.
-- Reducing a norm below existing occupancy is rejected.
-- Two concurrent hires competing for the last available fraction cannot both succeed.
-- Two simultaneous transfers do not deadlock; lock acquisition order is deterministic.
-- Missing norms follow the explicitly approved business rule below.
-- Company A values/norms never affect Company B.
-
-## 7. Business rule requiring owner decision
-
-**What should happen when an employment has a value in one of the six dimensions but no approved norm exists for that value in the selected company?**
-
-Possible policies:
-
-- **Strict:** block hire/update until a norm is set for every populated dimension.
-- **Permissive:** treat a missing norm as “not capacity-controlled”; enforce only dimensions that have a norm.
-
-No policy is implemented or assumed by this document. The owner must decide before coding the validator.
+Do not declare the feature fully accepted until the remaining tests pass.
