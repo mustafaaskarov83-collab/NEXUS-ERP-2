@@ -638,10 +638,15 @@
     ];
     const fieldLabel = Object.fromEntries(personalFields.map(([key,label])=>[key,label]));
     fieldLabel.notes = "Кадровые примечания";
-    async function openEmployeeCard(employeeId) {
+    async function openEmployeeCard(employeeId, options = {}) {
+      const silentRefresh = options.silent === true;
+      const previousPageScrollY = window.scrollY;
+      const previousPanelScrollTop = cardPanel.scrollTop;
       cardPanel.hidden = false;
-      cardPanel.innerHTML = '<p class="page-desc">Загрузка карточки сотрудника…</p>';
-      cardPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      if (!silentRefresh) {
+        cardPanel.innerHTML = '<p class="page-desc">Загрузка карточки сотрудника…</p>';
+        cardPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      }
       const {data,error}=await client.functions.invoke("hr-employee-card",{
         body:{action:"get",tenant_id:tenant.id,employee_id:employeeId}
       });
@@ -810,7 +815,7 @@
           for(const k of Object.keys(values))if(values[k]==="")values[k]=null;
           const button=profileForm.querySelector('button[type="submit"]'),msg=document.getElementById("hr-military-profile-message");button.disabled=true;msg.textContent="Сохранение…";
           const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_save_profile",tenant_id:tenant.id,employee_id:employeeId,profile:values,reason}});
-          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId);
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId,{silent:true});
         });
         cardPanel.querySelectorAll(".hr-military-check-form").forEach(form=>form.addEventListener("submit",async event=>{
           event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());
@@ -818,7 +823,7 @@
           for(const k of Object.keys(values))if(values[k]==="")values[k]=null;
           const button=form.querySelector('button[type="submit"]'),msg=form.querySelector(".hr-military-check-message");button.disabled=true;msg.textContent="Сохранение…";
           const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_save_check",tenant_id:tenant.id,employee_id:employeeId,employment_id:form.dataset.employmentId,check:values,reason:"Проверка военно-учётного документа"}});
-          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId);
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось сохранить.";button.disabled=false;return;}await openEmployeeCard(employeeId,{silent:true});
         }));
         const uploadForm=document.getElementById("hr-military-upload-form");
         if(uploadForm)uploadForm.addEventListener("submit",async event=>{
@@ -830,7 +835,7 @@
           const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=reject;reader.readAsDataURL(file);});
           const v=Object.fromEntries(new FormData(uploadForm).entries());
           const r=await client.functions.invoke("hr-employee-card",{body:{action:"military_upload_document",tenant_id:tenant.id,employee_id:employeeId,file_name:file.name,mime_type:file.type,data_base64:base64,document_kind:v.document_kind,document_form:v.document_form,employment_id:v.employment_id||null,document_generated_at:v.document_generated_at?new Date(v.document_generated_at).toISOString():null}});
-          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось загрузить.";button.disabled=false;button.textContent="Загрузить документ";return;}await openEmployeeCard(employeeId);
+          if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось загрузить.";button.disabled=false;button.textContent="Загрузить документ";return;}await openEmployeeCard(employeeId,{silent:true});
         });
       }
       document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
@@ -846,7 +851,7 @@
         const result=await client.functions.invoke("hr-employee-card",{body:{action:"update",tenant_id:tenant.id,employee_id:employeeId,personal_data:values,notes,reason}});
         if(result.error||!result.data?.success){message.textContent=result.data?.error||"Не удалось сохранить изменения.";button.disabled=false;button.textContent="Сохранить изменения";return;}
         await loadEmployees();
-        await openEmployeeCard(employeeId);
+        await openEmployeeCard(employeeId,{silent:true});
       });
       cardPanel.querySelectorAll(".hr-employment-form").forEach(form => {
         form.addEventListener("submit", async event => {
@@ -877,9 +882,15 @@
             return;
           }
           await loadEmployees();
-          await openEmployeeCard(employeeId);
+          await openEmployeeCard(employeeId,{silent:true});
         });
       });
+      if (silentRefresh) {
+        requestAnimationFrame(() => {
+          window.scrollTo({top: previousPageScrollY, behavior: "instant"});
+          cardPanel.scrollTop = previousPanelScrollTop;
+        });
+      }
     }
     function ensureExcelLibrary() {
       if (!window.XLSX || !window.XLSX.utils) {
