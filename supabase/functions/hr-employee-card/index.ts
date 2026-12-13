@@ -77,15 +77,24 @@ Deno.serve(async (req: Request) => {
     if (!uuid.test(employmentId)) return json({ error: "Valid employment_id is required" }, 400);
     const employmentData = body.employment_data;
     if (!employmentData || typeof employmentData !== "object" || Array.isArray(employmentData)) return json({ error: "employment_data must be an object" }, 400);
-    const { data, error } = await admin.rpc("nexus_hr_update_employment", {
+    const referenceKeys = ["department_id", "position_id", "region_id", "city_id", "department_code_id", "project_id"];
+    const referenceData: Record<string, unknown> = {};
+    const regularEmploymentData: Record<string, unknown> = { ...(employmentData as Record<string, unknown>) };
+    for (const key of referenceKeys) {
+      if (Object.prototype.hasOwnProperty.call(regularEmploymentData, key)) {
+        referenceData[key] = regularEmploymentData[key];
+        delete regularEmploymentData[key];
+      }
+    }
+    const { data, error } = await admin.rpc("nexus_hr_update_employment_with_references", {
       p_tenant_id: tenantId, p_actor_user_id: authData.user.id, p_employment_id: employmentId,
-      p_employment_data: employmentData,
+      p_employment_data: regularEmploymentData, p_reference_data: referenceData,
       p_effective_date: body.effective_date ? String(body.effective_date) : null,
       p_reason: body.reason == null ? null : String(body.reason)
     });
     if (error) {
       const denied = error.code === "42501", missing = error.code === "P0002";
-      return json({ error: denied ? "Недостаточно прав для изменения трудоустройства." : missing ? "Трудоустройство не найдено." : "Не удалось сохранить трудоустройство. Проверьте даты, оклад и подразделение." }, denied ? 403 : missing ? 404 : 400);
+      return json({ error: error.message || (denied ? "Недостаточно прав для изменения трудоустройства." : missing ? "Трудоустройство не найдено." : "Не удалось сохранить трудоустройство.") }, denied ? 403 : missing ? 404 : 400);
     }
     return json(data ?? { success: false, error: "Empty response" });
   }
