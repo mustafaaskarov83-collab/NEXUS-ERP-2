@@ -99,17 +99,6 @@ Deno.serve(async (req: Request) => {
     return json(data ?? { success: false, error: "Empty response" });
   }
 
-  if (action === "military_get") {
-    const { data, error } = await admin.rpc("nexus_hr_get_employee_military_data", {
-      p_tenant_id: tenantId, p_actor_user_id: authData.user.id, p_employee_id: employeeId
-    });
-    if (error) {
-      const denied = error.code === "42501", missing = error.code === "P0002";
-      return json({ error: denied ? "Нет отдельного права на просмотр сведений воинского учёта." : missing ? "Сотрудник не найден." : "Не удалось загрузить сведения воинского учёта." }, denied ? 403 : missing ? 404 : 400);
-    }
-    return json(data ?? { success: false, error: "Empty response" });
-  }
-
   if (action === "military_profile_update") {
     const militaryData = body.military_data;
     if (!militaryData || typeof militaryData !== "object" || Array.isArray(militaryData)) return json({ error: "military_data must be an object" }, 400);
