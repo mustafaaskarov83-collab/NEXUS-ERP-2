@@ -319,10 +319,14 @@ set search_path = pg_catalog, core, hr, docs
 as $$
 declare v_doc docs.documents%rowtype; v_category text;
 begin
-  select d,dt.category into v_doc,v_category
+  select dt.category into v_category
   from docs.documents d join docs.document_types dt on dt.id=d.document_type_id
+  where d.tenant_id=p_tenant_id and d.id=p_document_id;
+
+  select d.* into v_doc
+  from docs.documents d
   where d.tenant_id=p_tenant_id and d.id=p_document_id
-  for update of d;
+  for update;
 
   if v_doc.id is null then
     raise exception 'Документ не найден.' using errcode='P0002';
