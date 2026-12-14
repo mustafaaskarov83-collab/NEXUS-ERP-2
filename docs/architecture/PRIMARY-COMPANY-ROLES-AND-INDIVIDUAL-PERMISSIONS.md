@@ -27,7 +27,9 @@ Applied to Supabase project `nvvxlucrilnclxswbpht`.
 
 ## Remaining implementation
 
-- The user-management interface does not yet provide controls to grant/revoke individual permissions.
-- A permission-management RPC and authenticated Edge Function are still required before administrators can manage `core.user_permission_grants` through the UI.
-- The existing UI role selector can now use the new single-primary-role behavior through the updated database routine.
-- Browser testing of role replacement remains outstanding.
+- The user-management dialog now has a per-company “Дополнительные права” control. It lists active non-CORE module permissions and allows grant/revoke by checkbox.
+- RPC `public.nexus_manage_user_permission(...)` validates the actor through `hr.actor_has_permission(..., 'core.users.manage', company_id, null)`, verifies the target's active company membership, writes grant/revoke audit events, and does not expose direct table access.
+- Authenticated Edge Function `manage-user-permissions` is deployed ACTIVE v1 with `verify_jwt=true`.
+- Group-level CORE permissions, including `core.users.manage`, are excluded from individual company grants.
+- Technical test: temporary `hr.military_records.manage` grant made `hr.actor_has_permission` return true; the test transaction was rolled back. The list response was checked to exclude `core.*` permissions.
+- Browser testing of the new permission controls and role replacement remains outstanding.
