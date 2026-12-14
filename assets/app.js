@@ -288,7 +288,7 @@
         const companyAccess = (item.companies || []).map(company => {
           const isBlocked = company.status === "blocked";
           const actionable = isBlocked || company.status === "active";
-          return `<div class="user-modal-company"><div><strong>${escapeHtml(company.company_name)}</strong><small>${isBlocked ? "Доступ закрыт" : company.status === "active" ? "Доступ открыт" : escapeHtml(company.status)}</small></div>${!isSelf && actionable ? `<button class="logout manage-user-access" data-action="${isBlocked ? "restore_company" : "revoke_company"}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${isBlocked ? "Восстановить" : "Отозвать доступ"}</button>` : ""}</div>`;
+          return `<div class="user-modal-company"><div><strong>${escapeHtml(company.company_name)}</strong><small>${isBlocked ? "Доступ закрыт" : company.status === "active" ? "Доступ открыт" : escapeHtml(company.status)}</small></div><div class="user-modal-company-actions">${!isSelf && company.status === "active" ? `<button class="logout open-user-permissions" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">Дополнительные права</button>` : ""}${!isSelf && actionable ? `<button class="logout manage-user-access" data-action="${isBlocked ? "restore_company" : "revoke_company"}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${isBlocked ? "Восстановить" : "Отозвать доступ"}</button>` : ""}</div></div>`;
         }).join("");
         const groupActions = managementScope === "group" && !isSelf
           ? `<div class="user-modal-actions"><button class="logout manage-user-access" data-action="${blocked ? "unblock_group" : "block_group"}" data-user-id="${escapeHtml(item.user_id)}">${blocked ? "Разблокировать учётную запись" : "Заблокировать учётную запись"}</button><button class="logout show-access-history" data-user-id="${escapeHtml(item.user_id)}">История доступа</button></div>`
@@ -302,6 +302,7 @@
                 ${companyAccess || '<p class="page-desc">Компании не назначены.</p>'}
                 ${!isSelf && item.membership_status === "active" && managedCompanies.length ? `<div class="user-modal-assign"><label>Добавить или изменить доступ</label><div class="user-modal-assign-row"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="primary assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div></div>` : ""}
               </section>
+              <section id="user-modal-permissions" class="user-modal-section user-modal-permissions" hidden></section>
               ${groupActions}
               <div id="user-modal-history" class="user-modal-history" hidden></div>
             </section>
@@ -310,6 +311,51 @@
       }
       if (event.target.closest("[data-close-user-modal]") || event.target.id === "user-management-modal") {
         document.getElementById("user-management-modal")?.remove();
+        return;
+      }
+      const permissionsButton = event.target.closest(".open-user-permissions");
+      if (permissionsButton) {
+        const userId = permissionsButton.dataset.userId;
+        const companyId = permissionsButton.dataset.companyId;
+        const panel = document.getElementById("user-modal-permissions");
+        if (!panel) return;
+        permissionsButton.disabled = true;
+        permissionsButton.textContent = "Загрузка…";
+        const result = await client.functions.invoke("manage-user-permissions", {
+          body: { tenant_id: tenant.id, user_id: userId, company_id: companyId, action: "list" }
+        });
+        permissionsButton.disabled = false;
+        permissionsButton.textContent = "Дополнительные права";
+        if (result.error || !result.data?.success) {
+          alert(result.data?.error || "Не удалось загрузить дополнительные разрешения.");
+          return;
+        }
+        const permissions = result.data.permissions || [];
+        panel.hidden = false;
+        panel.dataset.userId = userId;
+        panel.dataset.companyId = companyId;
+        panel.innerHTML = `<h3>Дополнительные права · ${escapeHtml(permissionsButton.closest(".user-modal-company")?.querySelector("strong")?.textContent || "Компания")}</h3>
+          <p class="page-desc">Отметь только те полномочия, которые нужны этому сотруднику сверх основной роли.</p>
+          ${permissions.length ? permissions.map(permission => `<label class="user-permission-row"><span><strong>${escapeHtml(permission.code)}</strong><small>${escapeHtml(permission.description || "")}${permission.is_sensitive ? " · Повышенная важность" : ""}</small></span><input type="checkbox" data-permission-code="${escapeHtml(permission.code)}" ${permission.granted ? "checked" : ""}></label>`).join("") : '<p class="page-desc">Нет доступных дополнительных разрешений.</p>'}`;
+        return;
+      }
+      const permissionToggle = event.target.closest("[data-permission-code]");
+      if (permissionToggle) {
+        const panel = document.getElementById("user-modal-permissions");
+        const checkbox = permissionToggle;
+        const permissionCode = checkbox.dataset.permissionCode;
+        const action = checkbox.checked ? "grant" : "revoke";
+        checkbox.disabled = true;
+        const result = await client.functions.invoke("manage-user-permissions", {
+          body: { tenant_id: tenant.id, user_id: panel.dataset.userId, company_id: panel.dataset.companyId, permission_code: permissionCode, action }
+        });
+        if (result.error || !result.data?.success) {
+          checkbox.checked = !checkbox.checked;
+          checkbox.disabled = false;
+          alert(result.data?.error || "Не удалось изменить дополнительное разрешение.");
+          return;
+        }
+        checkbox.disabled = false;
         return;
       }
       const manageButton = event.target.closest(".manage-user-access");
