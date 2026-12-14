@@ -1602,9 +1602,22 @@
     const callDocs = body => client.functions.invoke("documents-api", {
       body: { tenant_id: tenant.id, ...body }
     });
-    const callTemplates = body => client.functions.invoke("document-templates-api", {
-      body: { tenant_id: tenant.id, ...body }
-    });
+    const callTemplates = async body => {
+      const result = await client.functions.invoke("document-templates-api", {
+        body: { tenant_id: tenant.id, ...body }
+      });
+      if (result.error) {
+        let details = null;
+        try {
+          const response = result.error.context;
+          if (response && typeof response.clone === "function") {
+            details = await response.clone().json();
+          }
+        } catch (_) {}
+        return { ...result, data: details || result.data };
+      }
+      return result;
+    };
     const showMessage = (text, isError = true) => {
       message.textContent = text || "";
       message.classList.toggle("docs-message-error", !!text && isError);
