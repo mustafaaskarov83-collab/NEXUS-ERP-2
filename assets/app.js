@@ -749,7 +749,7 @@
           <div class="field"><label for="hr-contract-date">Дата договора</label><input id="hr-contract-date" name="employment_contract_date" type="date"></div>
           <div class="field"><label for="hr-contract-end-date">Договор действует до</label><input id="hr-contract-end-date" name="employment_contract_end_date" type="date"></div>
           <div class="field"><label for="hr-work-schedule">График работы</label><input id="hr-work-schedule" name="work_schedule" maxlength="300" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
-          <p class="page-desc">Табельный номер, номер приказа (например, 1-к) и номер трудового договора (например, 1-ТД) система присваивает автоматически после сохранения. Номера не вводятся вручную и не переиспользуются.</p>
+          <p class="page-desc">Табельный номер, номер приказа (например, 15-к) и номер трудового договора (например, 15-ТД) система присваивает автоматически после сохранения. Номера не вводятся вручную и не переиспользуются.</p>
           <div class="org-actions"><button class="primary" type="submit" id="hr-save">Сохранить сотрудника</button><button class="logout" type="button" id="hr-cancel">Отмена</button></div>
           <div class="message" id="hr-form-message"></div>
         </form>
