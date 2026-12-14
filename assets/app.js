@@ -2054,7 +2054,7 @@
             const uploaded = await uploadTemplateVersion(
               created.data.template_id, file, form.elements.change_note.value.trim()
             );
-            showTemplateMessage("Шаблон создан. Загружена версия " + uploaded.version_id + ".", false);
+            showTemplateMessage("Шаблон создан. Загружена версия " + uploaded.version_number + ".", false);
             editorPanel.hidden = true;
             await loadTemplateList();
             await openTemplate(created.data.template_id);
@@ -2068,7 +2068,7 @@
       function fieldRowHtml(field, index) {
         field = field || {};
         return '<div class="docs-form-grid" data-template-field-row style="align-items:end;margin:10px 0;padding:10px;border:1px solid var(--line,#ddd);border-radius:10px">' +
-          '<div class="field"><label>Код переменной</label><input name="field_code" maxlength="80" value="' + escapeHtml(field.field_code || "") + '" placeholder="employee_full_name" required></div>' +
+          '<div class="field"><label>Код переменной</label><input name="field_code" maxlength="120" value="' + escapeHtml(field.field_code || "") + '" placeholder="employee.full_name" required></div>' +
           '<div class="field"><label>Название</label><input name="label" maxlength="200" value="' + escapeHtml(field.label || "") + '" placeholder="ФИО сотрудника" required></div>' +
           '<div class="field"><label>Тип данных</label><select name="data_type">' +
           ["text","date","number","money","boolean"].map(v => '<option value="' + v + '"' + ((field.data_type || "text") === v ? " selected" : "") + '>' + v + '</option>').join("") + '</select></div>' +
@@ -2112,7 +2112,7 @@
             '<div class="org-actions"><button class="primary" type="submit">Загрузить версию</button><span class="message" id="tpl-version-message"></span></div></form>' : '') +
           (draftVersion ?
             '<div class="docs-version-block"><h3>Переменные версии ' + escapeHtml(draftVersion.version_number) + '</h3>' +
-            '<p class="page-desc">Код переменной соответствует placeholder в DOCX без фигурных скобок. Например: employee_full_name для {{employee_full_name}}.</p>' +
+            '<p class="page-desc">Код переменной соответствует placeholder в DOCX без фигурных скобок. Например: employee.full_name для {{employee.full_name}}.</p>' +
             '<div id="tpl-fields-list">' + (draftVersion.fields || []).map(fieldRowHtml).join("") + '</div>' +
             '<div class="org-actions"><button type="button" class="logout" id="tpl-field-add">Добавить переменную</button>' +
             '<button type="button" class="primary" id="tpl-fields-save">Сохранить переменные</button><span class="message" id="tpl-fields-message"></span></div></div>' : '') +
@@ -2155,7 +2155,7 @@
           button.disabled = true; button.textContent = "Загружаем…"; status.textContent = "";
           try {
             const uploaded = await uploadTemplateVersion(t.id, file, versionForm.elements.change_note.value.trim());
-            showTemplateMessage("Загружена новая черновая версия " + uploaded.version_id + ".", false);
+            showTemplateMessage("Загружена новая черновая версия " + uploaded.version_number + ".", false);
             await loadTemplateList(); await openTemplate(t.id);
           } catch (error) {
             status.textContent = error.message || "Не удалось загрузить версию.";
