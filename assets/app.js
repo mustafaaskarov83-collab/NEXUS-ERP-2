@@ -1375,17 +1375,42 @@
         button.textContent = "Сохранить сотрудника";
         return;
       }
+      let candidateDocumentsMessage = "";
+      if (candidatePrefillActive) {
+        if (data.employee_id && data.employment_id && payload.company_id) {
+          const transfer = await client.functions.invoke("candidate-portal", { body: {
+            action: "hr_transfer_documents",
+            tenant_id: tenant.id,
+            application_id: candidatePrefill.application.id,
+            employee_id: data.employee_id,
+            employment_id: data.employment_id,
+            company_id: payload.company_id
+          }});
+          if (transfer.error || !transfer.data?.success) {
+            const result = transfer.data;
+            candidateDocumentsMessage = " Документы кандидата не перенесены полностью. " +
+              (result?.transferred != null ? `Успешно: ${result.transferred}; ошибок: ${result.errors || 0}.` : (result?.error || "Перенос не завершён.")) +
+              " Повторный перенос будет безопасен: уже перенесённые файлы не дублируются.";
+          } else {
+            candidateDocumentsMessage = ` Документы кандидата перенесены в личное дело: ${transfer.data.transferred} из ${transfer.data.total}.`;
+            const failed = (transfer.data.results || []).filter(item => item.status === "error");
+            if (failed.length) candidateDocumentsMessage += " Не перенесено: " + failed.map(item => item.file_name + " — " + item.reason).join("; ");
+          }
+        } else {
+          candidateDocumentsMessage = " Карточка создана, но данные трудоустройства не вернулись полностью; автоматический перенос документов не запускался.";
+        }
+      }
       const militaryTransferMessage = candidatePrefillActive
         ? (data.military_profile_transferred
           ? " Предварительные сведения воинского учёта перенесены; документ и юридическую проверку нужно оформить отдельно."
-          : " Карточка создана, но у вашей учётной записи нет права переноса воинских сведений. Их должен внести уполномоченный сотрудник.")
+          : " У вашей учётной записи нет права переноса воинских сведений. Их должен внести уполномоченный сотрудник.")
         : "";
       editor.hidden = true;
       hrForm.reset();
       button.disabled = false;
       button.textContent = "Сохранить сотрудника";
       const success = document.getElementById("hr-success");
-      success.textContent = `Карточка создана. Табельный номер: ${data.employee_number || "присвоен системой"}.` + militaryTransferMessage;
+      success.textContent = `Карточка создана. Табельный номер: ${data.employee_number || "присвоен системой"}.` + candidateDocumentsMessage + militaryTransferMessage;
       success.hidden = false;
       await loadEmployees();
     });
