@@ -232,9 +232,10 @@
               const companyRows = (item.companies || []).map(company => {
                 const blocked = company.status === "blocked";
                 const label = blocked ? "Доступ закрыт" : company.status === "active" ? "Доступ есть" : company.status;
+                const actionable = blocked || company.status === "active";
                 const action = blocked ? "restore_company" : "revoke_company";
                 const actionLabel = blocked ? "Восстановить" : "Отозвать";
-                return `<div class="access-controls"><small>${escapeHtml(company.company_name)} — ${escapeHtml(label)}</small>${item.user_id !== user.id ? `<button class="logout manage-user-access" data-action="${action}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${actionLabel}</button>` : ""}</div>`;
+                return `<div class="access-controls"><small>${escapeHtml(company.company_name)} — ${escapeHtml(label)}</small>${item.user_id !== user.id && actionable ? `<button class="logout manage-user-access" data-action="${action}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${actionLabel}</button>` : ""}</div>`;
               }).join("");
               const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
               const accountBlocked = item.account_status === "blocked";
