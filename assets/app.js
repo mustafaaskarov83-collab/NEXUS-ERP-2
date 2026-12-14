@@ -992,6 +992,7 @@
         <nav class="hr-card-tabs" aria-label="Разделы карточки сотрудника">
           <button type="button" class="active" data-hr-tab="personal">Личные данные</button>
           <button type="button" data-hr-tab="employment">Трудоустройства <span>${(employee.employments||[]).length}</span></button>
+          <button type="button" data-hr-tab="documents">Документы <span>${employeeDocuments.length}</span></button>
           <button type="button" data-hr-tab="history">История</button>
           <button type="button" data-hr-tab="military">Воинский учёт</button>
         </nav>
@@ -1008,6 +1009,14 @@
           <div class="hr-card-section-heading"><div><h3>Трудоустройства</h3><p class="page-desc">Условия работы и документы по каждой компании хранятся отдельно.</p></div></div>
           ${employmentForms}
         </section>
+        <section class="hr-card-tab-panel" data-hr-panel="documents">
+          <div class="hr-card-section-heading"><div><h3>Документы сотрудника</h3><p class="page-desc">Личные документы, заявления, приказы и договоры из единого реестра.</p></div><button type="button" class="logout" id="hr-open-documents">Открыть реестр</button></div>
+          ${employeeDocuments.length ? `<div class="hr-employee-documents">${employeeDocuments.map(doc=>`
+            <article class="hr-employee-document">
+              <div class="hr-employee-document-main"><strong>${escapeHtml(doc.title||doc.document_type_name||"Документ")}</strong><small>${escapeHtml(doc.document_type_name||"Кадровый документ")} · ${escapeHtml(doc.document_number||"Номер не присвоен")}</small></div>
+              <div class="hr-employee-document-meta"><span>Дата: ${escapeHtml(doc.issue_date||"—")}</span><span>Статус: ${escapeHtml(({draft:"Черновик",in_review:"На согласовании",approved:"Утверждён",signed:"Подписан",active:"Действует",rejected:"Отклонён",expired:"Истёк",archived:"В архиве",void:"Аннулирован"})[doc.status]||doc.status||"—")}</span><span>${escapeHtml((employee.employments||[]).find(em=>em.id===doc.employment_id)?.company_name||"Группа компаний")}</span></div>
+            </article>`).join("")}</div>` : '<div class="hr-contract-empty"><p>Документы пока не зарегистрированы. Добавляйте заявления, приказы и договоры через единый реестр.</p></div>'}
+        </section>
         <section class="hr-card-tab-panel" data-hr-panel="history">
           <h3>История трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Действует с</th><th>Событие</th><th>Изменённые поля</th><th>Причина</th></tr></thead><tbody>${employmentHistoryHtml}</tbody></table></div>
           <h3 class="hr-history-subtitle">Изменения личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
@@ -1020,6 +1029,7 @@
         cardPanel.querySelectorAll("[data-hr-tab]").forEach(item=>item.classList.toggle("active",item===tab));
         cardPanel.querySelectorAll("[data-hr-panel]").forEach(panel=>panel.classList.toggle("active",panel.dataset.hrPanel===selected));
       }));
+      document.getElementById("hr-open-documents")?.addEventListener("click",()=>document.getElementById("documents-nav")?.click());
       if (militaryAllowed) {
         const profileForm=document.getElementById("hr-military-profile-form");
         if(profileForm&&militaryData.can_manage) profileForm.addEventListener("submit",async event=>{
@@ -1512,11 +1522,13 @@
           <button class="primary" id="docs-new">Создать документ</button>
         </div>
       </div>
-      <div class="docs-toolbar">
+      <div class="docs-toolbar docs-toolbar-expanded">
         <select id="docs-company" aria-label="Компания">
           <option value="">Вся группа</option>
           ${companies.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}
         </select>
+        <select id="docs-category" aria-label="Категория документа"><option value="">Все категории</option><option value="hr">Кадровые</option><option value="counterparty">Контрагенты</option><option value="internal">Внутренние</option><option value="project">Проекты</option><option value="general">Общие</option></select>
+        <select id="docs-status" aria-label="Статус документа"><option value="">Все статусы</option><option value="draft">Черновик</option><option value="in_review">На согласовании</option><option value="approved">Утверждён</option><option value="signed">Подписан</option><option value="active">Действует</option><option value="rejected">Отклонён</option><option value="expired">Истёк</option><option value="archived">В архиве</option><option value="void">Аннулирован</option></select>
         <input id="docs-search" type="search" placeholder="Поиск по названию или номеру">
       </div>
       <div class="notice docs-notice">Файлы хранятся в закрытом хранилище. Загрузка и скачивание выполняются только после серверной проверки прав доступа.</div>
@@ -1629,15 +1641,18 @@
 
     function renderList() {
       const target = document.getElementById("docs-list");
-      document.getElementById("docs-count").textContent = "Найдено: " + documents.length;
-      if (!documents.length) {
-        target.innerHTML = '<p class="page-desc">Документов пока нет. Создайте первую запись в реестре.</p>';
+      const categoryFilter=document.getElementById("docs-category")?.value||"";
+      const statusFilter=document.getElementById("docs-status")?.value||"";
+      const visibleDocuments=documents.filter(d=>(!categoryFilter||d.category===categoryFilter)&&(!statusFilter||d.status===statusFilter));
+      document.getElementById("docs-count").textContent = "Найдено: " + visibleDocuments.length + " из " + documents.length;
+      if (!visibleDocuments.length) {
+        target.innerHTML = '<p class="page-desc">По выбранным фильтрам документы не найдены.</p>';
         return;
       }
       target.innerHTML = `
         <div class="table-wrap"><table class="users-table docs-table">
           <thead><tr><th>Название</th><th>Тип</th><th>Компания</th><th>Номер</th><th>Статус</th><th>Дата</th><th></th></tr></thead>
-          <tbody>${documents.map(d => {
+          <tbody>${visibleDocuments.map(d => {
             const company = companies.find(c => c.id === d.company_id)?.name || (d.company_id ? "Компания" : "Группа");
             return `<tr>
               <td><strong>${escapeHtml(d.title)}</strong><small>${escapeHtml(d.document_type_code || "")}</small></td>
@@ -1878,6 +1893,8 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(loadTypesAndDocuments, 250);
     });
+    document.getElementById("docs-category").addEventListener("change",renderList);
+    document.getElementById("docs-status").addEventListener("change",renderList);
     await loadTypesAndDocuments();
   }
 
