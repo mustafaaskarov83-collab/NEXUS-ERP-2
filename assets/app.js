@@ -331,12 +331,32 @@
           return;
         }
         const permissions = result.data.permissions || [];
+        const permissionLabels = {
+          "hr.compensation.manage": ["Изменение заработной платы", "Создание и изменение данных об оплате труда."],
+          "hr.compensation.read": ["Просмотр заработной платы", "Просмотр сведений об оплате труда."],
+          "hr.employees.archive": ["Архивирование сотрудников", "Перевод карточек сотрудников в архив."],
+          "hr.employees.create": ["Создание сотрудников", "Создание новых карточек сотрудников."],
+          "hr.employees.read": ["Просмотр сотрудников", "Просмотр карточек и данных сотрудников."],
+          "hr.employees.update": ["Изменение данных сотрудников", "Редактирование карточек сотрудников."],
+          "hr.employments.manage": ["Кадровые назначения и переводы", "Приём на работу, оформление и изменение трудоустройства, переводы."],
+          "hr.employments.terminate": ["Увольнение сотрудников", "Оформление прекращения трудовых отношений."],
+          "hr.history.read": ["Просмотр кадровой истории", "Просмотр истории кадровых событий и изменений."],
+          "hr.military_records.manage": ["Ведение воинского учёта", "Добавление и изменение сведений воинского учёта."],
+          "hr.military_records.read": ["Просмотр воинского учёта", "Просмотр сведений воинского учёта."],
+          "hr.positions.manage": ["Управление должностями", "Создание и изменение справочника должностей."],
+          "hr.staffing.manage": ["Управление штатным расписанием", "Изменение штатных нормативов и параметров."],
+          "hr.staffing.read": ["Просмотр штатного расписания", "Просмотр штатных нормативов и фактической занятости."],
+          "parties.manage": ["Управление общим справочником", "Создание и изменение общих записей о людях и организациях."]
+        };
         panel.hidden = false;
         panel.dataset.userId = userId;
         panel.dataset.companyId = companyId;
         panel.innerHTML = `<h3>Дополнительные права · ${escapeHtml(permissionsButton.closest(".user-modal-company")?.querySelector("strong")?.textContent || "Компания")}</h3>
-          <p class="page-desc">Отметь только те полномочия, которые нужны этому сотруднику сверх основной роли.</p>
-          ${permissions.length ? permissions.map(permission => `<label class="user-permission-row"><span><strong>${escapeHtml(permission.code)}</strong><small>${escapeHtml(permission.description || "")}${permission.is_sensitive ? " · Повышенная важность" : ""}</small></span><input type="checkbox" data-permission-code="${escapeHtml(permission.code)}" ${permission.granted ? "checked" : ""}></label>`).join("") : '<p class="page-desc">Нет доступных дополнительных разрешений.</p>'}`;
+          <p class="page-desc">Включай только те полномочия, которые сотруднику нужны дополнительно к его основной роли. Выключение права не отменяет полномочия, которые уже входят в основную роль.</p>
+          ${permissions.length ? permissions.map(permission => {
+            const label = permissionLabels[permission.code] || [permission.code, permission.description || "Дополнительное разрешение."];
+            return `<label class="user-permission-row"><span><strong>${escapeHtml(label[0])}</strong><small>${escapeHtml(label[1])}${permission.is_sensitive ? " · Доступ к конфиденциальным данным или важным операциям" : ""}</small></span><input type="checkbox" aria-label="${escapeHtml(label[0])}" data-permission-code="${escapeHtml(permission.code)}" ${permission.granted ? "checked" : ""}></label>`;
+          }).join("") : '<p class="page-desc">Нет доступных дополнительных разрешений.</p>'}`;
         return;
       }
       const permissionToggle = event.target.closest("[data-permission-code]");
