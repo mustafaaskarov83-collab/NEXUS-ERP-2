@@ -832,6 +832,7 @@
         return;
       }
       const employee=data.employee, person=employee.person||{};
+      const employeeDocuments=Array.isArray(employee.documents)?employee.documents:[];
       const militaryResponse=await client.functions.invoke("hr-employee-card",{body:{action:"military_get",tenant_id:tenant.id,employee_id:employeeId}});
       const militaryAllowed=!militaryResponse.error&&militaryResponse.data?.success;
       const militaryData=militaryAllowed?militaryResponse.data:null;
@@ -917,6 +918,13 @@
         const typeOptions = [["primary","Основное место работы"],["secondary","Совместительство"],["temporary","Временная работа"],["contract","Договор"]].map(([v,l]) => `<option value="${v}" ${e.employment_type === v ? "selected" : ""}>${l}</option>`).join("");
         const statusOptions = [["planned","Запланировано"],["active","Активно"],["suspended","Приостановлено"],["ended","Завершено"]].map(([v,l]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${l}</option>`).join("");
         const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
+        const linkedEmploymentDocuments = employeeDocuments.filter(doc => doc.employment_id === e.id);
+        const contractDocumentsHtml = linkedEmploymentDocuments.length
+          ? `<div class="table-wrap"><table class="users-table"><thead><tr><th>Документ</th><th>Номер</th><th>Дата</th><th>Действует с</th><th>Действует до</th></tr></thead><tbody>${linkedEmploymentDocuments.map(doc => `<tr><td>${escapeHtml(doc.document_type_name || doc.title || "Документ")}</td><td><strong>${escapeHtml(doc.document_number || "—")}</strong></td><td>${escapeHtml(doc.issue_date || "—")}</td><td>${escapeHtml(doc.effective_date || "—")}</td><td>${escapeHtml(doc.expiry_date || "—")}</td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="page-desc">${e.employment_contract_number || e.employment_contract_date || e.employment_contract_end_date ? "Сведения из прежней кадровой записи (документ ещё не связан с реестром):" : "Договор пока не привязан к этому трудоустройству. Создайте его в разделе «Документы», выбрав сотрудника и это трудоустройство."}</p>
+            ${e.employment_contract_number ? `<div class="field"><label>Номер договора</label><input value="${escapeHtml(e.employment_contract_number)}" readonly></div>` : ""}
+            ${e.employment_contract_date ? `<div class="field"><label>Дата договора</label><input value="${escapeHtml(e.employment_contract_date)}" readonly></div>` : ""}
+            ${e.employment_contract_end_date ? `<div class="field"><label>Договор действует до</label><input value="${escapeHtml(e.employment_contract_end_date)}" readonly></div>` : ""}`;
         const compensationFields = !employee.can_view_compensation
           ? '<p class="page-desc">Сведения об окладе скрыты: у вашей учётной записи нет соответствующего права.</p>'
           : employee.can_manage_compensation
@@ -941,10 +949,8 @@
               <h4>Приказ о приёме</h4>
               <div class="field"><label>Номер приказа</label><input name="hiring_order_number" maxlength="100" value="${escapeHtml(e.hiring_order_number || "")}"></div>
               <div class="field"><label>Дата приказа</label><input name="hiring_order_date" type="date" value="${escapeHtml(e.hiring_order_date || "")}"></div>
-              <h4>Трудовой договор</h4>
-              <div class="field"><label>Номер договора</label><input name="employment_contract_number" maxlength="100" value="${escapeHtml(e.employment_contract_number || "")}"></div>
-              <div class="field"><label>Дата договора</label><input name="employment_contract_date" type="date" value="${escapeHtml(e.employment_contract_date || "")}"></div>
-              <div class="field"><label>Договор действует до</label><input name="employment_contract_end_date" type="date" value="${escapeHtml(e.employment_contract_end_date || "")}"></div>
+              <h4>Договоры и документы по этому трудоустройству</h4>
+              ${contractDocumentsHtml}
               <h4>Условия работы</h4>
               <div class="field"><label>График работы</label><input name="work_schedule" maxlength="300" value="${escapeHtml(e.work_schedule || "")}" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
               ${compensationFields}
@@ -1798,6 +1804,7 @@
         const type = types.find(t => t.code === typeSelect.value);
         if (!type) { status.textContent = "Выберите тип документа."; return; }
         if (type.requires_employee && !employeeSelect.value) { status.textContent = "Для этого типа необходимо выбрать сотрудника."; return; }
+        if (type.code === "employment_contract" && !employmentSelect.value) { status.textContent = "Для трудового договора обязательно выберите конкретное трудоустройство сотрудника."; return; }
         button.disabled = true; button.textContent = "Создаём…"; status.textContent = "";
         const result = await callDocs({
           action: "create", company_id: selectedCompany(), type_code: type.code,
@@ -1813,8 +1820,11 @@
           status.textContent = result.data?.error || result.error?.message || "Не удалось создать документ.";
           button.disabled = false; button.textContent = "Создать документ"; return;
         }
-        editor.hidden = true;
-        showMessage("Документ создан. Его можно открыть в реестре.", false);
+        const assignedNumber = result.data.document_number || "номер присвоен системой";
+        status.textContent = `Договор создан. Номер: ${assignedNumber}. Он уже сохранён и будет отображаться в карточке выбранного сотрудника.`;
+        button.disabled = false; button.textContent = "Создать ещё";
+        form.reset();
+        typeSelect.dispatchEvent(new Event("change"));
         await loadTypesAndDocuments();
         if (result.data.document_id) await openDocument(result.data.document_id);
       });
