@@ -1011,7 +1011,7 @@
         </section>
         <section class="hr-card-tab-panel" data-hr-panel="documents">
           <div class="hr-card-section-heading"><div><h3>Документы сотрудника</h3><p class="page-desc">Личные документы, заявления, приказы и договоры из единого реестра.</p></div><button type="button" class="logout" id="hr-open-documents">Открыть реестр</button></div>
-          ${employeeDocuments.length ? `<div class="hr-employee-documents">${employeeDocuments.map(doc=>`
+          ${employee.documents_unavailable ? '<div class="hr-contract-empty"><p>Список документов недоступен: у вашей учётной записи нет права просмотра кадровых документов в реестре.</p></div>' : employeeDocuments.length ? `<div class="hr-employee-documents">${employeeDocuments.map(doc=>`
             <article class="hr-employee-document">
               <div class="hr-employee-document-main"><strong>${escapeHtml(doc.title||doc.document_type_name||"Документ")}</strong><small>${escapeHtml(doc.document_type_name||"Кадровый документ")} · ${escapeHtml(doc.document_number||"Номер не присвоен")}</small></div>
               <div class="hr-employee-document-meta"><span>Дата: ${escapeHtml(doc.issue_date||"—")}</span><span>Статус: ${escapeHtml(({draft:"Черновик",in_review:"На согласовании",approved:"Утверждён",signed:"Подписан",active:"Действует",rejected:"Отклонён",expired:"Истёк",archived:"В архиве",void:"Аннулирован"})[doc.status]||doc.status||"—")}</span><span>${escapeHtml((employee.employments||[]).find(em=>em.id===doc.employment_id)?.company_name||"Группа компаний")}</span></div>
