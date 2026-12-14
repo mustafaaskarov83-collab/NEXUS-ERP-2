@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
       if (infoError || !info) return json({ error: "Файл не найден в защищённом хранилище." }, 400);
       const metadata = info.metadata ?? {};
       const actualSize = Number(metadata.size ?? info.size ?? 0);
-      const actualMime = String(metadata.mimetype ?? info.mimetype ?? body.mime_type ?? "").toLowerCase();
+      const actualMime = String(info.contentType ?? info.mimetype ?? metadata.mimetype ?? body.mime_type ?? "").toLowerCase();
       const allowed = new Set([
         "application/pdf","image/jpeg","image/png","application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
