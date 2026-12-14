@@ -34,8 +34,5 @@ Deno.serve(async(req:Request)=>{
     const denied=error.code==="42501",conflict=error.code==="23505";
     return json({error:denied?"Недостаточно прав или операция запрещена для этой учётной записи.":conflict?"Доступ уже заблокирован.":"Не удалось изменить доступ. Изменения не сохранены.",error_code:error.code??"DATABASE_ERROR"},denied?403:conflict?409:400);
   }
-  if(action==="block_group"){
-    await admin.auth.admin.signOut(userId,"global");
-  }
   return json({success:true,...data});
 });
