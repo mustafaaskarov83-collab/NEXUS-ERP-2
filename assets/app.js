@@ -985,21 +985,41 @@
         return `<tr><td>${escapeHtml(new Date(ev.created_at).toLocaleString("ru-RU"))}</td><td>${escapeHtml(changed||"Изменения")}</td><td>${escapeHtml(ev.reason||"—")}</td></tr>`;
       }).join("")||'<tr><td colspan="3">Изменений пока нет.</td></tr>';
       cardPanel.innerHTML=`
-        <div class="users-heading"><div><h2>Карточка сотрудника</h2><p class="page-desc">${escapeHtml([person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" "))} · ${escapeHtml(employee.employee_number||"")}</p></div><div class="org-actions"><button type="button" class="logout" id="hr-export-card">Скачать Excel</button><button type="button" class="logout" id="hr-card-close">Закрыть карточку</button></div></div>
-        <form id="hr-card-form" class="org-form">
-          <h3>Личные данные</h3>${inputHtml}
-          <h3>Кадровые примечания</h3><div class="field"><label for="hr-card-notes">Примечания</label><textarea id="hr-card-notes" name="notes" rows="3">${escapeHtml(employee.notes||"")}</textarea></div>
-          <div class="field"><label for="hr-card-reason">Причина изменения (для истории)</label><input id="hr-card-reason" name="reason" maxlength="500" placeholder="Например: исправление по заявлению сотрудника"></div>
-          <div class="org-actions"><button class="primary" type="submit" id="hr-card-save">Сохранить изменения</button></div>
-          <div class="message" id="hr-card-message"></div>
-        </form>
-        <h3>Трудоустройства</h3>
-        <p class="page-desc">Здесь хранятся условия работы, приказы и сведения о трудовом договоре. Изменения фиксируются в отдельной истории.</p>
-        ${employmentForms}
-        <h3>История трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Действует с</th><th>Событие</th><th>Изменённые поля</th><th>Причина</th></tr></thead><tbody>${employmentHistoryHtml}</tbody></table></div>
-        <h3>История изменений личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
-        <p class="page-desc">Изменения сохраняются с предыдущими и новыми значениями в кадровой истории. Полная карточка доступна только сотрудникам с групповыми HR-правами.</p>`;
-      cardPanel.insertAdjacentHTML("beforeend", militaryHtml);
+        <div class="hr-card-header">
+          <div class="hr-card-identity"><div class="hr-card-avatar">${escapeHtml(([person.family_name,person.given_name].filter(Boolean).map(x=>x[0]).join("")||"С").toUpperCase())}</div><div><h2>${escapeHtml([person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" ")||"Карточка сотрудника")}</h2><p class="page-desc">Табельный № ${escapeHtml(employee.employee_number||"—")} · ${(employee.employments||[]).length} трудоустройств</p></div></div>
+          <div class="hr-card-actions"><button type="button" class="logout" id="hr-export-card">Скачать Excel</button><button type="button" class="logout" id="hr-card-close">Закрыть</button></div>
+        </div>
+        <nav class="hr-card-tabs" aria-label="Разделы карточки сотрудника">
+          <button type="button" class="active" data-hr-tab="personal">Личные данные</button>
+          <button type="button" data-hr-tab="employment">Трудоустройства <span>${(employee.employments||[]).length}</span></button>
+          <button type="button" data-hr-tab="history">История</button>
+          <button type="button" data-hr-tab="military">Воинский учёт</button>
+        </nav>
+        <section class="hr-card-tab-panel active" data-hr-panel="personal">
+          <form id="hr-card-form" class="org-form hr-personal-form">
+            <h3>Личные сведения</h3>${inputHtml}
+            <h3>Кадровые примечания</h3><div class="field"><label for="hr-card-notes">Примечания</label><textarea id="hr-card-notes" name="notes" rows="3">${escapeHtml(employee.notes||"")}</textarea></div>
+            <div class="field"><label for="hr-card-reason">Причина изменения</label><input id="hr-card-reason" name="reason" maxlength="500" placeholder="Например: исправление по заявлению сотрудника"></div>
+            <div class="org-actions"><button class="primary" type="submit" id="hr-card-save">Сохранить изменения</button></div>
+            <div class="message" id="hr-card-message"></div>
+          </form>
+        </section>
+        <section class="hr-card-tab-panel" data-hr-panel="employment">
+          <div class="hr-card-section-heading"><div><h3>Трудоустройства</h3><p class="page-desc">Условия работы и документы по каждой компании хранятся отдельно.</p></div></div>
+          ${employmentForms}
+        </section>
+        <section class="hr-card-tab-panel" data-hr-panel="history">
+          <h3>История трудоустройства</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Действует с</th><th>Событие</th><th>Изменённые поля</th><th>Причина</th></tr></thead><tbody>${employmentHistoryHtml}</tbody></table></div>
+          <h3 class="hr-history-subtitle">Изменения личных данных</h3><div class="table-wrap"><table class="users-table"><thead><tr><th>Дата</th><th>Какие поля изменены</th><th>Причина</th></tr></thead><tbody>${historyHtml}</tbody></table></div>
+          <p class="page-desc hr-history-note">История хранит события и изменения, а не только текущее состояние карточки.</p>
+        </section>
+        <section class="hr-card-tab-panel" data-hr-panel="military"><div class="hr-card-section-heading"><div><h3>Воинский учёт</h3><p class="page-desc">Доступен только при наличии отдельного разрешения.</p></div></div></section>`;
+      cardPanel.querySelector('[data-hr-panel="military"]').insertAdjacentHTML("beforeend", militaryHtml);
+      cardPanel.querySelectorAll("[data-hr-tab]").forEach(tab=>tab.addEventListener("click",()=>{
+        const selected=tab.dataset.hrTab;
+        cardPanel.querySelectorAll("[data-hr-tab]").forEach(item=>item.classList.toggle("active",item===tab));
+        cardPanel.querySelectorAll("[data-hr-panel]").forEach(panel=>panel.classList.toggle("active",panel.dataset.hrPanel===selected));
+      }));
       if (militaryAllowed) {
         const profileForm=document.getElementById("hr-military-profile-form");
         if(profileForm&&militaryData.can_manage) profileForm.addEventListener("submit",async event=>{
