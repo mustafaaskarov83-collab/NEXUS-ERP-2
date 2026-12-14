@@ -138,3 +138,24 @@
 .docs-table td:last-child{white-space:nowrap}
 @media(max-width:760px){.docs-form-grid,.docs-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.docs-toolbar,.docs-form-grid,.docs-detail-grid{grid-template-columns:1fr}.docs-form .org-actions .primary{width:100%}.docs-version-row{align-items:flex-start;flex-direction:column}}
+
+
+/* Employee card: consistent section rhythm and aligned information groups */
+.hr-employment-form{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px;row-gap:4px;align-items:start}
+.hr-employment-form>h4{grid-column:1/-1;margin:20px 0 8px;padding:0 0 9px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.035em;color:#dce5f2}
+.hr-employment-form>h4:first-of-type{margin-top:8px}
+.hr-employment-form>.field{min-width:0;margin:7px 0 11px}
+.hr-employment-form>.field label{font-size:11px;color:#aebbd0}
+.hr-employment-form>.field input,.hr-employment-form>.field select{min-height:42px}
+.hr-employment-form>.page-desc,.hr-employment-form>.table-wrap,.hr-employment-form>.hr-contract-documents,.hr-employment-form>.hr-contract-empty,.hr-employment-form>.org-actions{grid-column:1/-1}
+.hr-contract-documents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:4px 0 12px}
+.hr-contract-document{min-width:0;padding:15px 16px;border:1px solid var(--line);border-radius:11px;background:#0d1726}
+.hr-contract-document-title{font-size:12px;font-weight:700;color:#edf2fa;padding-bottom:11px;margin-bottom:11px;border-bottom:1px solid #26364d}
+.hr-contract-document-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.hr-contract-document-grid>div,.hr-contract-legacy-grid>div{display:grid;gap:5px;min-width:0}
+.hr-contract-document-grid span,.hr-contract-legacy-grid span{font-size:10px;color:var(--muted)}
+.hr-contract-document-grid strong,.hr-contract-legacy-grid strong{font-size:12px;font-weight:600;color:#edf2fa;overflow-wrap:anywhere}
+.hr-contract-empty{padding:14px 16px;border:1px dashed #34445d;border-radius:10px;background:#101b2b}
+.hr-contract-empty p{font-size:11px;line-height:1.55;color:var(--muted);margin:0 0 12px}
+.hr-contract-legacy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:700px){.hr-employment-form{grid-template-columns:1fr}.hr-employment-form>h4,.hr-employment-form>.page-desc,.hr-employment-form>.table-wrap,.hr-employment-form>.hr-contract-documents,.hr-employment-form>.hr-contract-empty,.hr-employment-form>.org-actions{grid-column:1}.hr-contract-documents{grid-template-columns:1fr}.hr-contract-legacy-grid{grid-template-columns:1fr 1fr}}
