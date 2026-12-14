@@ -26,7 +26,21 @@ Deno.serve(async(req:Request)=>{
  const authEmail=loginName+"@accounts.nexus.invalid";
  const temporaryPassword="Nx-"+crypto.randomUUID()+"-aA9!";
  const {data:created,error:createError}=await admin.auth.admin.createUser({email:authEmail,password:temporaryPassword,email_confirm:true,user_metadata:{display_name:displayName,login_type:"username"}});
- if(createError||!created.user) return json({error:"Не удалось создать учётную запись. Возможно, логин уже занят."},409);
+ if(createError||!created.user){
+  console.error("create-group-user: Auth user creation failed",{
+   code:createError?.code??null,status:createError?.status??null,message:createError?.message??"No user returned"
+  });
+  const authMessage=(createError?.message??"").toLowerCase();
+  const duplicate= createError?.code==="email_exists"
+   || authMessage.includes("already been registered")
+   || authMessage.includes("already exists")
+   || authMessage.includes("email_exists");
+  if(duplicate) return json({error:"Этот логин уже занят. Выберите другой логин."},409);
+  return json({
+   error:"Supabase не смог создать учётную запись. Повторите попытку; если ошибка повторится, передайте администратору код ACCOUNT_CREATE_FAILED.",
+   code:"ACCOUNT_CREATE_FAILED"
+  },500);
+ }
  const {data:membershipId,error:registerError}=await admin.rpc("nexus_register_username_group_user",{
   p_tenant_id:tenantId,p_user_id:created.user.id,p_login_name:loginName,p_auth_email:authEmail,
   p_display_name:displayName,p_company_id:companyId,p_employee_id:employeeId,p_role_code:roleCode,p_actor_user_id:authData.user.id
