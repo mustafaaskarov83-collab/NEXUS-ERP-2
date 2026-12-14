@@ -1640,7 +1640,7 @@
           <div><small>Трудоустройство</small><strong>${d.employment_id ? "Привязано" : "Не привязано"}</strong></div>
         </div>
         <div class="docs-version-block"><h3>Файлы и версии</h3>${(d.versions || []).length
-          ? (d.versions || []).map(v => `<div class="docs-version-row"><strong>Версия ${v.version_number}</strong><span>${escapeHtml(v.file_name)} · ${Math.ceil(v.size_bytes / 1024)} КБ · ${dateLabel((v.created_at || "").slice(0,10))}</span><button class="logout" type="button" data-doc-download="${escapeHtml(v.id)}">Скачать</button></div>`).join("")
+          ? (d.versions || []).map(v => `<div class="docs-version-row"><strong>Версия ${v.version_number}</strong><span>${escapeHtml(v.file_name)} · ${Math.ceil(v.size_bytes / 1024)} КБ<br><small>${dateLabel((v.created_at || "").slice(0,10))} · Загрузил: ${escapeHtml(v.uploaded_by_name || "Пользователь")}${v.change_note ? " · " + escapeHtml(v.change_note) : ""}</small></span><button class="logout" type="button" data-doc-download="${escapeHtml(v.id)}">Скачать</button></div>`).join("")
           : '<p class="page-desc">Файлы пока не прикреплены.</p>'}</div>
         ${canEditStatus ? `
           <form id="docs-upload-form" class="docs-form">
