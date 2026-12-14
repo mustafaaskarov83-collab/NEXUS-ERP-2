@@ -145,9 +145,17 @@
         catch { $("copy-candidate-link").textContent = "Скопіюйте посилання з адресного рядка"; }
       });
     } catch (error) {
-      message.textContent = error.message || "Помилка надсилання.";
+      let readableError = error?.message || "Помилка надсилання.";
+      if (error?.context && typeof error.context.json === "function") {
+        try {
+          const serverError = await error.context.json();
+          if (serverError?.error) readableError = serverError.error;
+          if (serverError?.error_code) readableError += " (" + serverError.error_code + ")";
+        } catch {}
+      }
+      message.textContent = readableError;
       submit.disabled = false;
-      submit.textContent = "Отправить заявку";
+      submit.textContent = "Надіслати заявку";
     }
   });
 })();
