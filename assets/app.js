@@ -920,11 +920,22 @@
         const currencyOptions = ["UAH","USD","EUR"].map(v => `<option value="${v}" ${(e.salary_currency || "UAH") === v ? "selected" : ""}>${v}</option>`).join("");
         const linkedEmploymentDocuments = employeeDocuments.filter(doc => doc.employment_id === e.id);
         const contractDocumentsHtml = linkedEmploymentDocuments.length
-          ? `<div class="table-wrap"><table class="users-table"><thead><tr><th>Документ</th><th>Номер</th><th>Дата</th><th>Действует с</th><th>Действует до</th></tr></thead><tbody>${linkedEmploymentDocuments.map(doc => `<tr><td>${escapeHtml(doc.document_type_name || doc.title || "Документ")}</td><td><strong>${escapeHtml(doc.document_number || "—")}</strong></td><td>${escapeHtml(doc.issue_date || "—")}</td><td>${escapeHtml(doc.effective_date || "—")}</td><td>${escapeHtml(doc.expiry_date || "—")}</td></tr>`).join("")}</tbody></table></div>`
-          : `<p class="page-desc">${e.employment_contract_number || e.employment_contract_date || e.employment_contract_end_date ? "Сведения из прежней кадровой записи (документ ещё не связан с реестром):" : "Договор пока не привязан к этому трудоустройству. Создайте его в разделе «Документы», выбрав сотрудника и это трудоустройство."}</p>
-            ${e.employment_contract_number ? `<div class="field"><label>Номер договора</label><input value="${escapeHtml(e.employment_contract_number)}" readonly></div>` : ""}
-            ${e.employment_contract_date ? `<div class="field"><label>Дата договора</label><input value="${escapeHtml(e.employment_contract_date)}" readonly></div>` : ""}
-            ${e.employment_contract_end_date ? `<div class="field"><label>Договор действует до</label><input value="${escapeHtml(e.employment_contract_end_date)}" readonly></div>` : ""}`;
+          ? `<div class="hr-contract-documents">${linkedEmploymentDocuments.map(doc => `
+              <article class="hr-contract-document">
+                <div class="hr-contract-document-title">${escapeHtml(doc.document_type_name || doc.title || "Документ")}</div>
+                <div class="hr-contract-document-grid">
+                  <div><span>Номер документа</span><strong>${escapeHtml(doc.document_number || "—")}</strong></div>
+                  <div><span>Дата документа</span><strong>${escapeHtml(doc.issue_date || "—")}</strong></div>
+                  <div><span>Действует с</span><strong>${escapeHtml(doc.effective_date || "—")}</strong></div>
+                  <div><span>Действует до</span><strong>${escapeHtml(doc.expiry_date || "—")}</strong></div>
+                </div>
+              </article>`).join("")}</div>`
+          : `<div class="hr-contract-empty"><p>${e.employment_contract_number || e.employment_contract_date || e.employment_contract_end_date ? "Сведения из прежней кадровой записи (документ ещё не связан с реестром):" : "Договор пока не привязан к этому трудоустройству. Создайте его в разделе «Документы», выбрав сотрудника и это трудоустройство."}</p>
+            <div class="hr-contract-legacy-grid">
+              ${e.employment_contract_number ? `<div><span>Номер договора</span><strong>${escapeHtml(e.employment_contract_number)}</strong></div>` : ""}
+              ${e.employment_contract_date ? `<div><span>Дата договора</span><strong>${escapeHtml(e.employment_contract_date)}</strong></div>` : ""}
+              ${e.employment_contract_end_date ? `<div><span>Договор действует до</span><strong>${escapeHtml(e.employment_contract_end_date)}</strong></div>` : ""}
+            </div></div>`;
         const compensationFields = !employee.can_view_compensation
           ? '<p class="page-desc">Сведения об окладе скрыты: у вашей учётной записи нет соответствующего права.</p>'
           : employee.can_manage_compensation
