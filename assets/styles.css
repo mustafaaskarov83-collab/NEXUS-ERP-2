@@ -159,3 +159,38 @@
 .hr-contract-empty p{font-size:11px;line-height:1.55;color:var(--muted);margin:0 0 12px}
 .hr-contract-legacy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media(max-width:700px){.hr-employment-form{grid-template-columns:1fr}.hr-employment-form>h4,.hr-employment-form>.page-desc,.hr-employment-form>.table-wrap,.hr-employment-form>.hr-contract-documents,.hr-employment-form>.hr-contract-empty,.hr-employment-form>.org-actions{grid-column:1}.hr-contract-documents{grid-template-columns:1fr}.hr-contract-legacy-grid{grid-template-columns:1fr 1fr}}
+
+
+/* Compact, tabbed employee workspace */
+.hr-card-header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:4px 2px 18px;border-bottom:1px solid var(--line)}
+.hr-card-identity{display:flex;align-items:center;gap:13px;min-width:0}
+.hr-card-identity h2{font-size:19px;margin:0 0 5px;line-height:1.25}
+.hr-card-avatar{width:44px;height:44px;flex:0 0 44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#354d7c,#253653);color:#dce5ff;font-size:15px;font-weight:750}
+.hr-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hr-card-tabs{display:flex;gap:5px;overflow-x:auto;padding:13px 0 0;border-bottom:1px solid var(--line)}
+.hr-card-tabs button{width:auto;white-space:nowrap;margin:0;padding:10px 13px;border:0;border-bottom:2px solid transparent;border-radius:7px 7px 0 0;background:transparent;color:#9eacc1;font-size:11px;font-weight:650}
+.hr-card-tabs button:hover{background:#1a2940;color:#eaf0fb}
+.hr-card-tabs button.active{color:#dce5ff;background:#1d2c45;border-bottom-color:#8298ff}
+.hr-card-tabs button span{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:4px;padding:0 5px;border-radius:20px;background:#31476c;color:#dce5ff;font-size:9px}
+.hr-card-tab-panel{display:none;padding:16px 2px 4px}
+.hr-card-tab-panel.active{display:block}
+.hr-card-tab-panel>h3,.hr-card-section-heading h3{font-size:13px;margin:4px 0 10px;color:#e4ebf7}
+.hr-card-section-heading{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+.hr-card-section-heading p{font-size:11px}
+.hr-personal-form{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;row-gap:2px;margin-top:0}
+.hr-personal-form>h3{grid-column:1/-1;margin:15px 0 3px;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:11px;color:#aebbd0}
+.hr-personal-form>h3:first-child{margin-top:0}
+.hr-personal-form>.field{min-width:0;margin:6px 0}
+.hr-personal-form>.org-actions,.hr-personal-form>.message{grid-column:1/-1}
+.hr-card-tab-panel .invite-panel{margin:10px 0;padding:16px}
+.hr-card-tab-panel .hr-employment-form{margin-top:10px}
+.hr-history-subtitle{margin-top:22px!important}
+.hr-history-note{margin-top:14px}
+@media(max-width:650px){
+ .hr-card-header{align-items:flex-start;flex-direction:column}
+ .hr-card-actions{width:100%}
+ .hr-card-actions button{flex:1}
+ .hr-personal-form{grid-template-columns:1fr}
+ .hr-personal-form>h3,.hr-personal-form>.org-actions,.hr-personal-form>.message{grid-column:1}
+ .hr-card-tabs button{padding:9px 10px;font-size:10px}
+}
