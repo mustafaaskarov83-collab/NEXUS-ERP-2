@@ -4,6 +4,7 @@
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseAnonKey.includes("PASTE_");
   const client = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
   let renderSequence = 0;
+  let currentUsers = [];
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -220,6 +221,7 @@
         document.getElementById("create-user-submit").disabled = true;
       }
       const users = data.users || [];
+      currentUsers = users;
       if (!users.length) {
         target.innerHTML = '<p class="page-desc">Пользователей пока нет.</p>';
       } else {
@@ -230,25 +232,15 @@
               const name = item.display_name || item.login_name || item.email || "Без имени";
               const subline = item.login_name ? `Логин: ${item.login_name}` : (item.email || "");
               const companyRows = (item.companies || []).map(company => {
-                const blocked = company.status === "blocked";
-                const label = blocked ? "Доступ закрыт" : company.status === "active" ? "Доступ есть" : company.status;
-                const actionable = blocked || company.status === "active";
-                const action = blocked ? "restore_company" : "revoke_company";
-                const actionLabel = blocked ? "Восстановить" : "Отозвать";
-                return `<div class="access-controls"><small>${escapeHtml(company.company_name)} — ${escapeHtml(label)}</small>${item.user_id !== user.id && actionable ? `<button class="logout manage-user-access" data-action="${action}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${actionLabel}</button>` : ""}</div>`;
+                const label = company.status === "blocked" ? "Доступ закрыт" : company.status === "active" ? "Доступ есть" : company.status;
+                return `<div><small>${escapeHtml(company.company_name)} — ${escapeHtml(label)}</small></div>`;
               }).join("");
               const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
               const accountBlocked = item.account_status === "blocked";
               const status = accountBlocked ? "Заблокирован" : item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
-              const companyOptions = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
               const isSelf = item.user_id === user.id;
-              const controls = item.membership_status !== "active" || isSelf || !managedCompanies.length
-                ? '<small>Назначение недоступно</small>'
-                : `<div class="access-controls"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="logout assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div>`;
-              const groupControl = managementScope === "group" && !isSelf
-                ? `<button class="logout manage-user-access" data-action="${accountBlocked ? "unblock_group" : "block_group"}" data-user-id="${escapeHtml(item.user_id)}">${accountBlocked ? "Разблокировать в группе" : "Заблокировать в группе"}</button><button class="logout show-access-history" data-user-id="${escapeHtml(item.user_id)}">История доступа</button>`
-                : "";
-              return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(subline)}</small></td><td>${companyRows || "Не назначены"}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${accountBlocked ? "pending" : item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}<div class="access-controls">${groupControl}</div></td></tr>`;
+              const controls = `<button class="logout open-user-management" data-user-id="${escapeHtml(item.user_id)}">Управление</button>`;
+              return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(subline)}</small></td><td>${companyRows || "Не назначены"}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${accountBlocked ? "pending" : item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
             }).join("")}</tbody>
           </table></div>`;
       }
@@ -270,6 +262,40 @@
 
     document.getElementById("refresh-users").addEventListener("click", () => loadUsers());
     document.getElementById("users-result").addEventListener("click", async event => {
+      const openManagement = event.target.closest(".open-user-management");
+      if (openManagement) {
+        const item = currentUsers.find(row => row.user_id === openManagement.dataset.userId);
+        if (!item) return;
+        const isSelf = item.user_id === user.id;
+        const blocked = item.account_status === "blocked";
+        const companyOptions = managedCompanies.map(company => `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join("");
+        const companyAccess = (item.companies || []).map(company => {
+          const isBlocked = company.status === "blocked";
+          const actionable = isBlocked || company.status === "active";
+          return `<div class="user-modal-company"><div><strong>${escapeHtml(company.company_name)}</strong><small>${isBlocked ? "Доступ закрыт" : company.status === "active" ? "Доступ открыт" : escapeHtml(company.status)}</small></div>${!isSelf && actionable ? `<button class="logout manage-user-access" data-action="${isBlocked ? "restore_company" : "revoke_company"}" data-user-id="${escapeHtml(item.user_id)}" data-company-id="${escapeHtml(company.company_id)}">${isBlocked ? "Восстановить" : "Отозвать доступ"}</button>` : ""}</div>`;
+        }).join("");
+        const groupActions = managementScope === "group" && !isSelf
+          ? `<div class="user-modal-actions"><button class="logout manage-user-access" data-action="${blocked ? "unblock_group" : "block_group"}" data-user-id="${escapeHtml(item.user_id)}">${blocked ? "Разблокировать учётную запись" : "Заблокировать учётную запись"}</button><button class="logout show-access-history" data-user-id="${escapeHtml(item.user_id)}">История доступа</button></div>`
+          : "";
+        document.getElementById("user-management-modal")?.remove();
+        document.body.insertAdjacentHTML("beforeend", `
+          <div class="user-modal-backdrop" id="user-management-modal">
+            <section class="user-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
+              <div class="user-modal-head"><div><h2 id="user-modal-title">Управление пользователем</h2><p>${escapeHtml(item.display_name || item.login_name || item.email || "Пользователь")}</p></div><button class="logout" data-close-user-modal>Закрыть</button></div>
+              <section class="user-modal-section"><h3>Доступ к компаниям</h3>
+                ${companyAccess || '<p class="page-desc">Компании не назначены.</p>'}
+                ${!isSelf && item.membership_status === "active" && managedCompanies.length ? `<div class="user-modal-assign"><label>Добавить или изменить доступ</label><div class="user-modal-assign-row"><select aria-label="Компания" data-company-for="${escapeHtml(item.user_id)}">${companyOptions}</select><select aria-label="Роль" data-role-for="${escapeHtml(item.user_id)}"><option value="employee">Сотрудник</option><option value="company_admin">Администратор компании</option></select><button class="primary assign-access" data-user-id="${escapeHtml(item.user_id)}">Назначить</button></div></div>` : ""}
+              </section>
+              ${groupActions}
+              <div id="user-modal-history" class="user-modal-history" hidden></div>
+            </section>
+          </div>`);
+        return;
+      }
+      if (event.target.closest("[data-close-user-modal]") || event.target.id === "user-management-modal") {
+        document.getElementById("user-management-modal")?.remove();
+        return;
+      }
       const manageButton = event.target.closest(".manage-user-access");
       if (manageButton) {
         const reason = prompt("Укажите причину изменения доступа:");
@@ -301,7 +327,11 @@
           return;
         }
         const events = data.events || [];
-        alert(events.length ? events.map(e => `${new Date(e.event_at).toLocaleString()} — ${e.event_type}; ${e.scope_type === "tenant" ? "вся группа" : "компания"}; причина: ${e.reason || "не указана"}`).join("\\n") : "История изменений доступа пуста.");
+        const history = document.getElementById("user-modal-history");
+        if (history) {
+          history.hidden = false;
+          history.innerHTML = `<h3>История доступа</h3>${events.length ? events.map(e => `<div class="user-modal-event"><strong>${escapeHtml(new Date(e.event_at).toLocaleString())}</strong><span>${escapeHtml(e.event_type)} · ${e.scope_type === "tenant" ? "вся группа" : "компания"}</span><small>Причина: ${escapeHtml(e.reason || "не указана")}</small></div>`).join("") : '<p class="page-desc">История изменений доступа пуста.</p>'}`;
+        }
         return;
       }
       const button = event.target.closest(".assign-access");
