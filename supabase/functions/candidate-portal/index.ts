@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
     return json({ success: true, application: data });
   }
 
-  if (["hr_list", "hr_update", "hr_files", "hr_military_data"].includes(action)) {
+  if (["hr_list", "hr_update", "hr_files", "hr_military_data", "hr_transfer_documents"].includes(action)) {
     const authorization = req.headers.get("Authorization") || "";
     const jwt = authorization.replace(/^Bearer\s+/i, "");
     if (!jwt || jwt === authorization) return json({ error: "Требуется вход в HR." }, 401);
@@ -205,6 +205,114 @@ Deno.serve(async (req: Request) => {
     }
 
     const applicationId = clean(body.application_id, 64);
+    if (action === "hr_transfer_documents") {
+      if (!/^[0-9a-f-]{36}$/i.test(applicationId)) {
+        return json({ error: "Некорректная заявка кандидата." }, 400);
+      }
+      const { data: contextData, error: contextError } = await userClient.rpc("nexus_hr_candidate_transfer_context", {
+        p_tenant_id: tenantId, p_application_id: applicationId,
+      });
+      if (contextError || !contextData?.success) {
+        return json({ error: contextError?.message || "Не удалось определить трудоустройство сотрудника." }, contextError?.code === "42501" ? 403 : 400);
+      }
+      const employeeId = String(contextData.employee_id || "");
+      const employmentId = String(contextData.employment_id || "");
+      const companyId = String(contextData.company_id || "");
+      if ((body.employee_id && String(body.employee_id) !== employeeId) ||
+          (body.employment_id && String(body.employment_id) !== employmentId) ||
+          (body.company_id && String(body.company_id) !== companyId)) {
+        return json({ error: "Переданные данные не совпадают с кадровой записью сотрудника." }, 400);
+      }
+      const { data: paths, error: pathsError } = await userClient.rpc("nexus_hr_candidate_attachment_paths", {
+        p_tenant_id: tenantId, p_application_id: applicationId,
+      });
+      if (pathsError) return json({ error: pathsError.code === "42501" ? "Недостаточно прав для переноса документов." : pathsError.message }, pathsError.code === "42501" ? 403 : 400);
+
+      const typeMap: Record<string, { code: string; title: string }> = {
+        resume: { code: "employee_resume", title: "Резюме кандидата" },
+        signed_application: { code: "employee_signed_application", title: "Подписанное заявление кандидата" },
+        identity_document: { code: "employee_identity_document", title: "Документ, удостоверяющий личность" },
+        tax_number: { code: "employee_tax_number", title: "Документ РНОКПП" },
+        education: { code: "employee_education_document", title: "Документ об образовании" },
+        work_experience: { code: "employee_experience_document", title: "Документ о трудовом стаже" },
+        other: { code: "employee_supporting_document", title: "Дополнительный документ кандидата" },
+      };
+      const results: Array<{ file_name: string; status: string; reason?: string }> = [];
+      for (const file of paths?.files || []) {
+        const mapped = typeMap[String(file.document_type || "")];
+        if (!mapped) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "skipped", reason: "Тип файла не поддерживается для автоматического переноса." });
+          continue;
+        }
+        const mime = String(file.mime_type || "").toLowerCase();
+        if (!ALLOWED.has(mime) || Number(file.size_bytes) < 1 || Number(file.size_bytes) > 20 * 1024 * 1024) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: "Формат или размер файла не прошёл проверку." });
+          continue;
+        }
+        const { data: registered, error: registerError } = await admin.rpc("nexus_documents_create_candidate", {
+          p_tenant_id: tenantId,
+          p_actor_user_id: authData.user.id,
+          p_application_id: applicationId,
+          p_source_file_id: file.id,
+          p_company_id: companyId,
+          p_employee_id: employeeId,
+          p_employment_id: employmentId,
+          p_type_code: mapped.code,
+          p_title: mapped.title,
+          p_file_name: file.file_name,
+          p_mime_type: mime,
+          p_size_bytes: Number(file.size_bytes),
+        });
+        if (registerError || !registered?.success || !registered?.document_id) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: registerError?.message || "Не удалось зарегистрировать документ." });
+          continue;
+        }
+        if (registered.has_file) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "already_transferred" });
+          continue;
+        }
+
+        const { data: sourceBlob, error: downloadError } = await admin.storage.from("candidate-documents").download(file.storage_path);
+        if (downloadError || !sourceBlob) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: "Не удалось прочитать исходный файл кандидата." });
+          continue;
+        }
+        if (sourceBlob.size !== Number(file.size_bytes) || (sourceBlob.type && sourceBlob.type.toLowerCase() !== mime)) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: "Размер или MIME-тип исходного файла не совпадает с реестром кандидата." });
+          continue;
+        }
+        const safeName = String(file.file_name || "document").normalize("NFKD")
+          .replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "").slice(-120) || "document";
+        const targetPath = `${tenantId}/${registered.document_id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await admin.storage.from("nexus-documents").upload(targetPath, sourceBlob, {
+          contentType: mime, upsert: false,
+        });
+        if (uploadError) {
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: "Не удалось сохранить файл в защищённом архиве документов." });
+          continue;
+        }
+        const { data: version, error: versionError } = await admin.rpc("nexus_documents_register_version", {
+          p_tenant_id: tenantId,
+          p_actor_user_id: authData.user.id,
+          p_document_id: registered.document_id,
+          p_file_name: String(file.file_name || safeName).slice(0, 255),
+          p_mime_type: mime,
+          p_size_bytes: Number(file.size_bytes),
+          p_storage_path: targetPath,
+          p_change_note: "Перенос из портала кандидатов; исходный файл сохранён.",
+        });
+        if (versionError || !version?.success) {
+          await admin.storage.from("nexus-documents").remove([targetPath]);
+          results.push({ file_name: String(file.file_name || "Файл"), status: "error", reason: versionError?.message || "Не удалось зарегистрировать версию файла." });
+          continue;
+        }
+        results.push({ file_name: String(file.file_name || "Файл"), status: "transferred" });
+      }
+      const transferred = results.filter(x => x.status === "transferred" || x.status === "already_transferred").length;
+      const errors = results.filter(x => x.status === "error").length;
+      return json({ success: errors === 0, transferred, errors, total: results.length, results });
+    }
+
     if (action === "hr_military_data") {
       const { data, error } = await userClient.rpc("nexus_hr_candidate_military_data", { p_tenant_id: tenantId, p_application_id: applicationId });
       if (error) return json({ error: error.code === "42501" ? "Недостаточно прав для просмотра сведений воинского учёта." : "Не удалось загрузить сведения воинского учёта." }, error.code === "42501" ? 403 : 400);
