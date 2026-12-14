@@ -463,6 +463,7 @@ begin
      or p_mime_type is distinct from v_version.mime_type
      or p_size_bytes is distinct from v_version.size_bytes
      or p_checksum_sha256 is null
+     or p_checksum_sha256 is null
      or p_checksum_sha256 !~ '^[a-f0-9]{64}
     raise exception 'Файл не прошёл проверку пути, формата, размера или контрольной суммы.' using errcode='22023';
   end if;
