@@ -37,11 +37,11 @@ begin
         and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
       order by g.created_at desc limit 1
     ) upg on true
-    where perm.status='active' and perm.code <> 'core.users.manage';
+    where perm.status='active' and perm.module_code <> 'core' and perm.code <> 'core.users.manage';
     return jsonb_build_object('success',true,'permissions',v_rows);
   end if;
   select id into v_permission_id from core.permissions
-  where code=trim(p_permission_code) and status='active' and code <> 'core.users.manage';
+  where code=trim(p_permission_code) and status='active' and module_code <> 'core' and code <> 'core.users.manage';
   if v_permission_id is null then
     raise exception 'Разрешение не найдено или не может назначаться отдельно.' using errcode='22023';
   end if;
