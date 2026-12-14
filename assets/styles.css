@@ -96,3 +96,12 @@
 .user-add-menu[hidden]{display:none}
 .user-add-menu button{width:100%;text-align:left;border:0;padding:10px 12px}
 @media(max-width:650px){.user-add-menu-wrap{width:100%}.user-add-menu{left:0;right:0}.user-add-actions>.primary{width:100%}}
+
+.user-modal-company-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.user-modal-company-actions button{font-size:10px;padding:7px 10px}
+.user-modal-permissions .page-desc{font-size:11px;line-height:1.45;margin:0 0 10px}
+.user-permission-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid #26364d;cursor:pointer}
+.user-permission-row strong,.user-permission-row small{display:block}
+.user-permission-row strong{font-size:11px;color:#e6edf7}
+.user-permission-row small{font-size:10px;color:var(--muted);margin-top:3px}
+.user-permission-row input{width:17px;height:17px;flex:0 0 auto;accent-color:#7188ed}
