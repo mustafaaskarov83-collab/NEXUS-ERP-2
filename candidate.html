@@ -33,6 +33,23 @@
             <div class="field"><label for="contact-phone">Телефон</label><input id="contact-phone" name="contact_phone" type="tel" maxlength="64" autocomplete="tel"></div>
             <div class="field"><label for="desired-position">На яку посаду претендуєте?</label><input id="desired-position" name="desired_position" maxlength="160"></div>
           </div>
+        <section class="candidate-docs-panel" aria-label="Особисті дані кандидата">
+          <h3>Особисті дані</h3>
+          <p class="candidate-docs-intro">Заповніть відомості, які будуть використані для створення вашої особової картки. Якщо якогось документа або відомості зараз немає, залиште поле порожнім — кадровик зможе уточнити їх під час оформлення.</p>
+          <div class="candidate-grid">
+            <div class="field"><label for="birth-date">Дата народження</label><input id="birth-date" name="birth_date" type="date" autocomplete="bday"></div>
+            <div class="field"><label for="gender">Стать</label><select id="gender" name="gender"><option value="">Не вказано</option><option value="female">Жіноча</option><option value="male">Чоловіча</option><option value="other">Інше</option></select></div>
+            <div class="field"><label for="tax-id">РНОКПП / ІПН</label><input id="tax-id" name="tax_id" maxlength="32" autocomplete="off"></div>
+            <div class="field"><label for="id-document-type">Тип документа, що посвідчує особу</label><select id="id-document-type" name="id_document_type"><option value="">Не вказано</option><option value="id_card">ID-картка</option><option value="passport_booklet">Паспорт-книжечка</option><option value="international_passport">Закордонний паспорт</option><option value="other">Інший документ</option></select></div>
+            <div class="field"><label for="id-document-series">Серія документа</label><input id="id-document-series" name="id_document_series" maxlength="32"></div>
+            <div class="field"><label for="id-document-number">Номер документа</label><input id="id-document-number" name="id_document_number" maxlength="64"></div>
+            <div class="field"><label for="id-document-issuer">Ким виданий документ</label><input id="id-document-issuer" name="id_document_issuer" maxlength="300"></div>
+            <div class="field"><label for="id-document-issue-date">Дата видачі документа</label><input id="id-document-issue-date" name="id_document_issue_date" type="date"></div>
+            <div class="field"><label for="phone-additional">Додатковий телефон</label><input id="phone-additional" name="phone_additional" type="tel" maxlength="64" autocomplete="tel"></div>
+            <div class="field"><label for="registration-address">Адреса реєстрації</label><textarea id="registration-address" name="registration_address" rows="2" maxlength="1000"></textarea></div>
+            <div class="field"><label for="actual-address">Фактична адреса проживання</label><textarea id="actual-address" name="actual_address" rows="2" maxlength="1000"></textarea></div>
+          </div>
+        </section>
           <div class="field"><label for="message">Коротко про себе</label><textarea id="message" name="message" rows="4" maxlength="2000"></textarea></div>
         <section class="candidate-docs-panel" aria-label="Відомості військового обліку">
           <h3>Відомості військового обліку</h3>
