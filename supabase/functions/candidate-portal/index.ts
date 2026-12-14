@@ -67,6 +67,31 @@ Deno.serve(async (req: Request) => {
     const phone = clean(body.contact_phone, 64);
     const desiredPosition = clean(body.desired_position, 160);
     const message = clean(body.message, 2000);
+    const submittedPersonal = body.personal_data && typeof body.personal_data === "object" && !Array.isArray(body.personal_data)
+      ? body.personal_data as Record<string, unknown> : {};
+    const personalData = {
+      birth_date: clean(submittedPersonal.birth_date, 10) || null,
+      tax_id: clean(submittedPersonal.tax_id, 32) || null,
+      gender: clean(submittedPersonal.gender, 20) || null,
+      id_document_type: clean(submittedPersonal.id_document_type, 40) || null,
+      id_document_series: clean(submittedPersonal.id_document_series, 32) || null,
+      id_document_number: clean(submittedPersonal.id_document_number, 64) || null,
+      id_document_issuer: clean(submittedPersonal.id_document_issuer, 300) || null,
+      id_document_issue_date: clean(submittedPersonal.id_document_issue_date, 10) || null,
+      phone_primary: phone || clean(submittedPersonal.phone_primary, 64) || null,
+      phone_additional: clean(submittedPersonal.phone_additional, 64) || null,
+      email,
+      registration_address: clean(submittedPersonal.registration_address, 1000) || null,
+      actual_address: clean(submittedPersonal.actual_address, 1000) || null,
+    };
+    const validDate = (value: string | null) => !value || /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0,10) === value;
+    if (!validDate(personalData.birth_date) || !validDate(personalData.id_document_issue_date) ||
+        (personalData.birth_date && personalData.birth_date > new Date().toISOString().slice(0,10)) ||
+        (personalData.id_document_issue_date && personalData.id_document_issue_date > new Date().toISOString().slice(0,10))) {
+      return json({ error: "Перевірте дати в особистих даних." }, 400);
+    }
+    if (personalData.gender && !["female","male","other"].includes(personalData.gender)) return json({ error: "Некоректне значення статі." }, 400);
+    if (personalData.id_document_type && !["id_card","passport_booklet","international_passport","other"].includes(personalData.id_document_type)) return json({ error: "Некоректний тип документа." }, 400);
     if (!familyName || !givenName || !isEmail(email) || body.consent !== true) {
       return json({ error: "Заполните имя, фамилию, корректную электронную почту и подтвердите согласие." }, 400);
     }
@@ -106,6 +131,7 @@ Deno.serve(async (req: Request) => {
       p_consent_version: CONSENT_VERSION,
       p_military_registration_category: clean(body.military_registration_category, 40) || "unknown",
       p_military_registration_status: clean(body.military_registration_status, 40) || "unknown",
+      p_personal_data: personalData,
     });
     if (createError || !created?.id) return json({ error: "Не удалось сохранить заявку. Попробуйте ещё раз." }, 500);
 
