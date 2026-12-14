@@ -1563,6 +1563,7 @@
         <div class="org-actions">
           <button class="logout" id="docs-back">На главную</button>
           <button class="logout" id="docs-refresh">Обновить</button>
+          <button class="logout" id="docs-templates">Библиотека шаблонов</button>
           <button class="primary" id="docs-new">Создать документ</button>
         </div>
       </div>
@@ -1599,6 +1600,9 @@
 
     const selectedCompany = () => companySelect.value || null;
     const callDocs = body => client.functions.invoke("documents-api", {
+      body: { tenant_id: tenant.id, ...body }
+    });
+    const callTemplates = body => client.functions.invoke("document-templates-api", {
       body: { tenant_id: tenant.id, ...body }
     });
     const showMessage = (text, isError = true) => {
@@ -1920,6 +1924,297 @@
       });
     }
 
+
+    async function renderTemplateLibrary() {
+      const crumb = document.querySelector(".crumb");
+      if (crumb) crumb.textContent = tenant.name + " / Документы / Библиотека шаблонов";
+      content.innerHTML =
+        '<div class="eyebrow">' + escapeHtml(tenant.name) + '</div>' +
+        '<div class="users-heading"><div><h1 class="page-title">Библиотека шаблонов</h1>' +
+        '<p class="page-desc">Общие шаблоны группы предприятий. Каждая утверждённая версия сохраняется отдельно.</p></div>' +
+        '<div class="org-actions"><button class="logout" id="tpl-back">К реестру документов</button>' +
+        '<button class="logout" id="tpl-refresh">Обновить</button><button class="primary" id="tpl-create">Добавить шаблон</button></div></div>' +
+        '<div class="notice docs-notice">На первом этапе поддерживаются исходные шаблоны DOCX до 20 МБ. Утверждённые версии нельзя незаметно заменить.</div>' +
+        '<div class="message docs-message" id="tpl-message" role="status"></div>' +
+        '<section class="invite-panel docs-editor" id="tpl-editor" hidden></section>' +
+        '<section class="invite-panel docs-detail" id="tpl-detail" hidden></section>' +
+        '<section class="users-panel"><div class="users-toolbar"><h2>Шаблоны группы</h2><span class="page-desc" id="tpl-count"></span></div>' +
+        '<div class="users-result" id="tpl-list"><p class="page-desc">Загрузка…</p></div></section>';
+      document.getElementById("tpl-back").addEventListener("click", () => renderDocumentsPage(user, context));
+      const list = document.getElementById("tpl-list");
+      const editorPanel = document.getElementById("tpl-editor");
+      const detailPanel = document.getElementById("tpl-detail");
+      const messagePanel = document.getElementById("tpl-message");
+      const showTemplateMessage = (text, isError = true) => {
+        messagePanel.textContent = text || "";
+        messagePanel.classList.toggle("docs-message-error", !!text && isError);
+        messagePanel.classList.toggle("docs-message-success", !!text && !isError);
+      };
+      const templateStatus = value => ({
+        draft: "Черновик", active: "Активен", archived: "В архиве",
+        pending_upload: "Ожидает загрузки", superseded: "Предыдущая версия"
+      }[value] || value || "—");
+      const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      const dateText = value => value ? new Date(value).toLocaleDateString("ru-RU") : "—";
+
+      async function loadTemplateList() {
+        showTemplateMessage("");
+        list.innerHTML = '<p class="page-desc">Загрузка библиотеки…</p>';
+        const result = await callTemplates({ action: "list" });
+        if (result.error || !result.data?.success) {
+          const errorText = result.data?.error || result.error?.message || "Не удалось загрузить библиотеку шаблонов.";
+          list.innerHTML = '<p class="message">' + escapeHtml(errorText) + '</p>';
+          document.getElementById("tpl-count").textContent = "";
+          return;
+        }
+        const templates = result.data.templates || [];
+        document.getElementById("tpl-count").textContent = "Найдено: " + templates.length;
+        if (!templates.length) {
+          list.innerHTML = '<p class="page-desc">Шаблонов пока нет. Добавьте первый DOCX-шаблон.</p>';
+          return;
+        }
+        list.innerHTML = '<div class="table-wrap"><table class="users-table docs-table"><thead><tr>' +
+          '<th>Название</th><th>Тип документа</th><th>Код</th><th>Статус</th><th>Активная версия</th><th>Версий</th><th></th>' +
+          '</tr></thead><tbody>' + templates.map(t =>
+            '<tr><td><strong>' + escapeHtml(t.name) + '</strong><small>' + escapeHtml(t.description || "") + '</small></td>' +
+            '<td>' + escapeHtml(t.document_type_name || "—") + '</td><td>' + escapeHtml(t.code) + '</td>' +
+            '<td><span class="state-pill ' + (t.status === "active" ? "active" : "") + '">' + escapeHtml(templateStatus(t.status)) + '</span></td>' +
+            '<td>' + (t.active_version ? "v" + escapeHtml(t.active_version.version_number) : "Не утверждена") + '</td>' +
+            '<td>' + escapeHtml(t.version_count || 0) + '</td>' +
+            '<td><button class="logout" type="button" data-template-open="' + escapeHtml(t.id) + '">Открыть</button></td></tr>'
+          ).join("") + '</tbody></table></div>';
+        list.querySelectorAll("[data-template-open]").forEach(button => {
+          button.addEventListener("click", () => openTemplate(button.dataset.templateOpen));
+        });
+      }
+
+      async function uploadTemplateVersion(templateId, file, changeNote) {
+        if (!file || !/\.docx$/i.test(file.name) || file.size < 1 || file.size > 20 * 1024 * 1024) {
+          throw new Error("Выберите DOCX-файл размером от 1 байта до 20 МБ.");
+        }
+        const prepared = await callTemplates({
+          action: "prepare_upload", template_id: templateId,
+          file_name: file.name, mime_type: docxMime, size_bytes: file.size,
+          change_note: changeNote || null
+        });
+        if (prepared.error || !prepared.data?.success) {
+          throw new Error(prepared.data?.error || prepared.error?.message || "Не удалось подготовить загрузку шаблона.");
+        }
+        const { error: uploadError } = await client.storage.from(prepared.data.bucket)
+          .uploadToSignedUrl(prepared.data.path, prepared.data.token, file, { contentType: docxMime });
+        if (uploadError) throw new Error(uploadError.message || "Не удалось передать файл в хранилище.");
+        const finalized = await callTemplates({
+          action: "finalize_upload", template_id: templateId,
+          version_id: prepared.data.version_id, storage_path: prepared.data.path
+        });
+        if (finalized.error || !finalized.data?.success) {
+          throw new Error(finalized.data?.error || finalized.error?.message || "Файл загружен, но не удалось зарегистрировать версию.");
+        }
+        return finalized.data;
+      }
+
+      async function showCreateTemplateForm() {
+        if (!types.length) {
+          showTemplateMessage("Нет доступных типов документов. Проверьте права на просмотр типов документов.");
+          return;
+        }
+        detailPanel.hidden = true;
+        editorPanel.hidden = false;
+        editorPanel.innerHTML =
+          '<div class="users-toolbar"><div><h2>Новый шаблон</h2><p class="page-desc">Создайте карточку и загрузите исходный DOCX-файл.</p></div>' +
+          '<button class="logout" id="tpl-create-close">Закрыть</button></div>' +
+          '<form id="tpl-create-form" class="docs-form">' +
+          '<div class="docs-form-grid"><div class="field"><label>Тип документа</label><select name="document_type_id" required>' +
+          '<option value="">Выберите тип</option>' + types.map(t =>
+            '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.name) + ' · ' + escapeHtml(categoryLabels[t.category] || t.category) + '</option>'
+          ).join("") + '</select></div><div class="field"><label>Код шаблона</label><input name="code" maxlength="80" pattern="[a-z][a-z0-9_]{1,79}" placeholder="employment_contract" required></div></div>' +
+          '<div class="field"><label>Название</label><input name="name" maxlength="200" required placeholder="Шаблон трудового договора"></div>' +
+          '<div class="field"><label>Описание</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>' +
+          '<div class="field"><label>Исходный файл DOCX (до 20 МБ)</label><input type="file" name="template_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></div>' +
+          '<div class="field"><label>Комментарий к версии</label><input name="change_note" maxlength="500" placeholder="Первоначальная версия"></div>' +
+          '<div class="org-actions"><button class="primary" type="submit">Создать и загрузить</button><span class="message" id="tpl-create-message"></span></div></form>';
+        document.getElementById("tpl-create-close").addEventListener("click", () => { editorPanel.hidden = true; });
+        document.getElementById("tpl-create-form").addEventListener("submit", async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector('button[type="submit"]');
+          const status = document.getElementById("tpl-create-message");
+          const file = form.elements.template_file.files?.[0];
+          if (!file) { status.textContent = "Выберите DOCX-файл."; return; }
+          button.disabled = true; button.textContent = "Создаём…"; status.textContent = "";
+          try {
+            const created = await callTemplates({
+              action: "create", document_type_id: form.elements.document_type_id.value,
+              code: form.elements.code.value.trim(), name: form.elements.name.value.trim(),
+              description: form.elements.description.value.trim() || null
+            });
+            if (created.error || !created.data?.success) {
+              throw new Error(created.data?.error || created.error?.message || "Не удалось создать шаблон.");
+            }
+            const uploaded = await uploadTemplateVersion(
+              created.data.template_id, file, form.elements.change_note.value.trim()
+            );
+            showTemplateMessage("Шаблон создан. Загружена версия " + uploaded.version_id + ".", false);
+            editorPanel.hidden = true;
+            await loadTemplateList();
+            await openTemplate(created.data.template_id);
+          } catch (error) {
+            status.textContent = error.message || "Не удалось создать шаблон.";
+            button.disabled = false; button.textContent = "Создать и загрузить";
+          }
+        });
+      }
+
+      function fieldRowHtml(field, index) {
+        field = field || {};
+        return '<div class="docs-form-grid" data-template-field-row style="align-items:end;margin:10px 0;padding:10px;border:1px solid var(--line,#ddd);border-radius:10px">' +
+          '<div class="field"><label>Код переменной</label><input name="field_code" maxlength="80" value="' + escapeHtml(field.field_code || "") + '" placeholder="employee_full_name" required></div>' +
+          '<div class="field"><label>Название</label><input name="label" maxlength="200" value="' + escapeHtml(field.label || "") + '" placeholder="ФИО сотрудника" required></div>' +
+          '<div class="field"><label>Тип данных</label><select name="data_type">' +
+          ["text","date","number","money","boolean"].map(v => '<option value="' + v + '"' + ((field.data_type || "text") === v ? " selected" : "") + '>' + v + '</option>').join("") + '</select></div>' +
+          '<div class="field"><label>Источник данных</label><input name="source_key" maxlength="120" value="' + escapeHtml(field.source_key || "") + '" placeholder="employee.full_name" required></div>' +
+          '<div class="field"><label><input type="checkbox" name="is_required"' + (field.is_required ? " checked" : "") + '> Обязательное</label></div>' +
+          '<div class="field"><button type="button" class="logout" data-template-field-remove>Удалить переменную</button></div></div>';
+      }
+
+      async function openTemplate(templateId) {
+        editorPanel.hidden = true;
+        detailPanel.hidden = false;
+        detailPanel.innerHTML = '<p class="page-desc">Загрузка шаблона…</p>';
+        detailPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        const result = await callTemplates({ action: "get", template_id: templateId });
+        if (result.error || !result.data?.success || !result.data.template) {
+          detailPanel.innerHTML = '<p class="message">' + escapeHtml(result.data?.error || result.error?.message || "Не удалось открыть шаблон.") + '</p>';
+          return;
+        }
+        const t = result.data.template;
+        const versions = result.data.versions || [];
+        const draftVersion = versions.find(v => v.status === "draft");
+        const versionRows = versions.length ? versions.map(v =>
+          '<div class="docs-version-row"><strong>Версия ' + escapeHtml(v.version_number) + '</strong>' +
+          '<span>' + escapeHtml(v.file_name) + ' · ' + Math.ceil((v.size_bytes || 0) / 1024) + ' КБ<br><small>' +
+          escapeHtml(templateStatus(v.status)) + ' · ' + dateText(v.created_at) +
+          (v.checksum_sha256 ? ' · SHA-256: ' + escapeHtml(v.checksum_sha256.slice(0, 12)) + '…' : '') + '</small></span>' +
+          (v.status !== "pending_upload" ? '<button type="button" class="logout" data-template-download="' + escapeHtml(v.id) + '">Скачать</button>' : '') +
+          (v.status === "draft" ? '<button type="button" class="primary" data-template-activate="' + escapeHtml(v.id) + '">Утвердить</button>' : '') +
+          '</div>'
+        ).join("") : '<p class="page-desc">Версии ещё не загружены.</p>';
+        detailPanel.innerHTML =
+          '<div class="users-toolbar"><div><h2>' + escapeHtml(t.name) + '</h2><p class="page-desc">' +
+          escapeHtml(t.document_type_name || "Тип документа") + ' · ' + escapeHtml(t.code) + ' · ' + escapeHtml(templateStatus(t.status)) +
+          '</p></div><button class="logout" id="tpl-detail-close">Закрыть</button></div>' +
+          '<p class="page-desc">' + escapeHtml(t.description || "Описание не указано.") + '</p>' +
+          '<div class="docs-version-block"><h3>История версий</h3>' + versionRows + '</div>' +
+          (t.status !== "archived" ?
+            '<form id="tpl-version-form" class="docs-form"><h3>Загрузить новую версию DOCX</h3>' +
+            '<div class="field"><label>Файл DOCX (до 20 МБ)</label><input type="file" name="template_file" accept=".docx" required></div>' +
+            '<div class="field"><label>Причина изменения</label><input name="change_note" maxlength="500"></div>' +
+            '<div class="org-actions"><button class="primary" type="submit">Загрузить версию</button><span class="message" id="tpl-version-message"></span></div></form>' : '') +
+          (draftVersion ?
+            '<div class="docs-version-block"><h3>Переменные версии ' + escapeHtml(draftVersion.version_number) + '</h3>' +
+            '<p class="page-desc">Код переменной соответствует placeholder в DOCX без фигурных скобок. Например: employee_full_name для {{employee_full_name}}.</p>' +
+            '<div id="tpl-fields-list">' + (draftVersion.fields || []).map(fieldRowHtml).join("") + '</div>' +
+            '<div class="org-actions"><button type="button" class="logout" id="tpl-field-add">Добавить переменную</button>' +
+            '<button type="button" class="primary" id="tpl-fields-save">Сохранить переменные</button><span class="message" id="tpl-fields-message"></span></div></div>' : '') +
+          (t.status !== "archived" ? '<div class="org-actions"><button type="button" class="logout" id="tpl-archive">Архивировать шаблон</button></div>' : '');
+        document.getElementById("tpl-detail-close").addEventListener("click", () => { detailPanel.hidden = true; });
+        detailPanel.querySelectorAll("[data-template-download]").forEach(button => {
+          button.addEventListener("click", async () => {
+            button.disabled = true; button.textContent = "Готовим…";
+            const downloaded = await callTemplates({ action: "download", template_id: t.id, version_id: button.dataset.templateDownload });
+            if (downloaded.error || !downloaded.data?.success || !downloaded.data?.signed_url) {
+              showTemplateMessage(downloaded.data?.error || downloaded.error?.message || "Не удалось скачать шаблон.");
+              button.disabled = false; button.textContent = "Скачать"; return;
+            }
+            const link = document.createElement("a");
+            link.href = downloaded.data.signed_url; link.target = "_blank"; link.rel = "noopener";
+            link.download = downloaded.data.file_name || "";
+            document.body.appendChild(link); link.click(); link.remove();
+            button.disabled = false; button.textContent = "Скачать";
+          });
+        });
+        detailPanel.querySelectorAll("[data-template-activate]").forEach(button => {
+          button.addEventListener("click", async () => {
+            if (!window.confirm("Утвердить эту версию? Предыдущая активная версия останется в истории.")) return;
+            button.disabled = true;
+            const activated = await callTemplates({ action: "activate", template_id: t.id, version_id: button.dataset.templateActivate });
+            if (activated.error || !activated.data?.success) {
+              showTemplateMessage(activated.data?.error || activated.error?.message || "Не удалось утвердить версию.");
+              button.disabled = false; return;
+            }
+            showTemplateMessage("Версия шаблона утверждена.", false);
+            await loadTemplateList(); await openTemplate(t.id);
+          });
+        });
+        const versionForm = document.getElementById("tpl-version-form");
+        if (versionForm) versionForm.addEventListener("submit", async event => {
+          event.preventDefault();
+          const button = versionForm.querySelector('button[type="submit"]');
+          const status = document.getElementById("tpl-version-message");
+          const file = versionForm.elements.template_file.files?.[0];
+          button.disabled = true; button.textContent = "Загружаем…"; status.textContent = "";
+          try {
+            const uploaded = await uploadTemplateVersion(t.id, file, versionForm.elements.change_note.value.trim());
+            showTemplateMessage("Загружена новая черновая версия " + uploaded.version_id + ".", false);
+            await loadTemplateList(); await openTemplate(t.id);
+          } catch (error) {
+            status.textContent = error.message || "Не удалось загрузить версию.";
+            button.disabled = false; button.textContent = "Загрузить версию";
+          }
+        });
+        const addFieldButton = document.getElementById("tpl-field-add");
+        if (addFieldButton) addFieldButton.addEventListener("click", () => {
+          document.getElementById("tpl-fields-list").insertAdjacentHTML("beforeend", fieldRowHtml({}, 0));
+          bindRemoveFieldButtons();
+        });
+        function bindRemoveFieldButtons() {
+          detailPanel.querySelectorAll("[data-template-field-remove]").forEach(button => {
+            button.onclick = () => button.closest("[data-template-field-row]")?.remove();
+          });
+        }
+        bindRemoveFieldButtons();
+        const saveFieldsButton = document.getElementById("tpl-fields-save");
+        if (saveFieldsButton) saveFieldsButton.addEventListener("click", async () => {
+          const status = document.getElementById("tpl-fields-message");
+          const fields = Array.from(detailPanel.querySelectorAll("[data-template-field-row]")).map((row, index) => ({
+            field_code: row.querySelector('[name="field_code"]').value.trim(),
+            label: row.querySelector('[name="label"]').value.trim(),
+            data_type: row.querySelector('[name="data_type"]').value,
+            source_key: row.querySelector('[name="source_key"]').value.trim(),
+            is_required: row.querySelector('[name="is_required"]').checked,
+            format_options: {}, sort_order: index
+          }));
+          saveFieldsButton.disabled = true; status.textContent = "";
+          const saved = await callTemplates({
+            action: "save_fields", template_id: t.id, version_id: draftVersion.id, fields
+          });
+          if (saved.error || !saved.data?.success) {
+            status.textContent = saved.data?.error || saved.error?.message || "Не удалось сохранить переменные.";
+            saveFieldsButton.disabled = false; return;
+          }
+          showTemplateMessage("Переменные сохранены: " + saved.data.field_count + ".", false);
+          await openTemplate(t.id);
+        });
+        const archiveButton = document.getElementById("tpl-archive");
+        if (archiveButton) archiveButton.addEventListener("click", async () => {
+          if (!window.confirm("Переместить шаблон и его версии в архив?")) return;
+          archiveButton.disabled = true;
+          const archived = await callTemplates({ action: "archive", template_id: t.id });
+          if (archived.error || !archived.data?.success) {
+            showTemplateMessage(archived.data?.error || archived.error?.message || "Не удалось архивировать шаблон.");
+            archiveButton.disabled = false; return;
+          }
+          showTemplateMessage("Шаблон перемещён в архив.", false);
+          await loadTemplateList(); await openTemplate(t.id);
+        });
+      }
+
+      document.getElementById("tpl-create").addEventListener("click", showCreateTemplateForm);
+      document.getElementById("tpl-refresh").addEventListener("click", loadTemplateList);
+      await loadTemplateList();
+    }
+
+    document.getElementById("docs-templates").addEventListener("click", renderTemplateLibrary);
     document.getElementById("docs-new").addEventListener("click", async () => {
       if (!types.length) {
         showMessage("Нет доступных типов документов или отсутствуют права на создание.");
