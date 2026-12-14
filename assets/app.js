@@ -1482,7 +1482,7 @@
         </select>
         <input id="docs-search" type="search" placeholder="Поиск по названию или номеру">
       </div>
-      <div class="notice docs-notice">Кадровые документы доступны только пользователям с кадровыми полномочиями в соответствующей компании. Сейчас доступен реестр и карточки документов; загрузка файлов и версии будут подключены отдельным этапом.</div>
+      <div class="notice docs-notice">Файлы хранятся в закрытом хранилище. Загрузка и скачивание выполняются только после серверной проверки прав доступа.</div>
       <div class="message docs-message" id="docs-message" role="status"></div>
       <section class="invite-panel docs-editor" id="docs-editor" hidden></section>
       <section class="invite-panel docs-detail" id="docs-detail" hidden></section>
@@ -1640,8 +1640,15 @@
           <div><small>Трудоустройство</small><strong>${d.employment_id ? "Привязано" : "Не привязано"}</strong></div>
         </div>
         <div class="docs-version-block"><h3>Файлы и версии</h3>${(d.versions || []).length
-          ? (d.versions || []).map(v => `<div class="docs-version-row"><strong>Версия ${v.version_number}</strong><span>${escapeHtml(v.file_name)} · ${Math.ceil(v.size_bytes / 1024)} КБ</span></div>`).join("")
+          ? (d.versions || []).map(v => `<div class="docs-version-row"><strong>Версия ${v.version_number}</strong><span>${escapeHtml(v.file_name)} · ${Math.ceil(v.size_bytes / 1024)} КБ · ${dateLabel((v.created_at || "").slice(0,10))}</span><button class="logout" type="button" data-doc-download="${escapeHtml(v.id)}">Скачать</button></div>`).join("")
           : '<p class="page-desc">Файлы пока не прикреплены.</p>'}</div>
+        ${canEditStatus ? `
+          <form id="docs-upload-form" class="docs-form">
+            <h3>Загрузить файл или новую версию</h3>
+            <div class="field"><label>Файл (PDF, JPG, PNG, Word, Excel или PowerPoint; до 20 МБ)</label><input type="file" name="document_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" required></div>
+            <div class="field"><label>Комментарий к версии (необязательно)</label><input name="change_note" maxlength="500" placeholder="Например: исправлена дата или обновлена редакция"></div>
+            <div class="org-actions"><button class="primary" type="submit">Загрузить файл</button><span class="message" id="docs-upload-message"></span></div>
+          </form>` : ""}
         <div class="docs-version-block"><h3>Связи документа</h3><p class="page-desc">${(d.links || []).length ? (d.links || []).map(l => escapeHtml(l.entity_type + " · " + l.link_role)).join(" / ") : "Дополнительных связей нет."}</p></div>
         ${canEditStatus ? `
           <form id="docs-edit-form" class="docs-form">
@@ -1658,6 +1665,57 @@
           </form>` : ""}
       `;
       document.getElementById("docs-detail-close").addEventListener("click", () => { detail.hidden = true; });
+
+      detail.querySelectorAll("[data-doc-download]").forEach(button => {
+        button.addEventListener("click", async () => {
+          button.disabled = true; button.textContent = "Готовим файл…";
+          const result = await callDocs({ action: "download", document_id: d.id, version_id: button.dataset.docDownload });
+          if (result.error || !result.data?.success || !result.data?.signed_url) {
+            showMessage(result.data?.error || result.error?.message || "Не удалось подготовить скачивание.");
+            button.disabled = false; button.textContent = "Скачать"; return;
+          }
+          const link = document.createElement("a");
+          link.href = result.data.signed_url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.download = result.data.file_name || "";
+          document.body.appendChild(link); link.click(); link.remove();
+          button.disabled = false; button.textContent = "Скачать";
+        });
+      });
+
+      const uploadForm = document.getElementById("docs-upload-form");
+      if (uploadForm) uploadForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = uploadForm.querySelector('button[type="submit"]');
+        const status = document.getElementById("docs-upload-message");
+        const file = uploadForm.elements.document_file.files?.[0];
+        if (!file) { status.textContent = "Выберите файл."; return; }
+        if (file.size < 1 || file.size > 20 * 1024 * 1024) { status.textContent = "Размер файла должен быть от 1 байта до 20 МБ."; return; }
+        button.disabled = true; button.textContent = "Загружаем…"; status.textContent = "";
+        try {
+          const prepared = await callDocs({
+            action: "prepare_upload", document_id: d.id,
+            file_name: file.name, mime_type: file.type, size_bytes: file.size
+          });
+          if (prepared.error || !prepared.data?.success) throw new Error(prepared.data?.error || prepared.error?.message || "Не удалось подготовить загрузку.");
+          const { error: uploadError } = await client.storage.from(prepared.data.bucket)
+            .uploadToSignedUrl(prepared.data.path, prepared.data.token, file, { contentType: file.type, upsert: false });
+          if (uploadError) throw new Error(uploadError.message || "Ошибка передачи файла в хранилище.");
+          const finalized = await callDocs({
+            action: "finalize_upload", document_id: d.id,
+            storage_path: prepared.data.path, file_name: file.name,
+            mime_type: file.type, change_note: uploadForm.elements.change_note.value || null
+          });
+          if (finalized.error || !finalized.data?.success) throw new Error(finalized.data?.error || finalized.error?.message || "Файл загружен, но не удалось зарегистрировать версию.");
+          showMessage("Файл загружен. Создана версия " + finalized.data.version_number + ".", false);
+          await loadTypesAndDocuments();
+          await openDocument(d.id);
+        } catch (error) {
+          status.textContent = error.message || "Не удалось загрузить файл.";
+          button.disabled = false; button.textContent = "Загрузить файл";
+        }
+      });
       const editForm = document.getElementById("docs-edit-form");
       if (editForm) editForm.addEventListener("submit", async event => {
         event.preventDefault();
