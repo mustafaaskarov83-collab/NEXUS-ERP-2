@@ -89,3 +89,10 @@
 .user-modal-event strong{color:#edf2fa}
 .user-modal-event small{color:var(--muted)}
 @media(max-width:600px){.user-modal{padding:17px}.user-modal-assign-row{grid-template-columns:1fr}.user-modal-assign-row .primary{width:100%}.user-modal-company{align-items:flex-start;flex-direction:column}.user-modal-head{align-items:flex-start}}
+
+.user-add-actions{align-items:center}
+.user-add-menu-wrap{position:relative}
+.user-add-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:230px;padding:7px;background:#172438;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 36px #0007;display:grid;gap:5px}
+.user-add-menu[hidden]{display:none}
+.user-add-menu button{width:100%;text-align:left;border:0;padding:10px 12px}
+@media(max-width:650px){.user-add-menu-wrap{width:100%}.user-add-menu{left:0;right:0}.user-add-actions>.primary{width:100%}}
