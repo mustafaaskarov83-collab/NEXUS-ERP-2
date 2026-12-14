@@ -72,11 +72,11 @@ v_new text := $grant$and (
 );$grant$;
 begin
  select pg_get_functiondef('core.has_permission(uuid,text,uuid,uuid)'::regprocedure) into v_def;
- if v_def !~ 'and exists\\s*\\(select 1 from role_grant\\);' then raise exception 'Expected core.has_permission return expression not found'; end if;
- execute regexp_replace(v_def,'and exists\\s*\\(select 1 from role_grant\\);',v_new);
+ if v_def !~ 'and exists[[:space:]]*[(]select 1 from role_grant[)];' then raise exception 'Expected core.has_permission return expression not found'; end if;
+ execute regexp_replace(v_def,'and exists[[:space:]]*[(]select 1 from role_grant[)];',v_new);
  select pg_get_functiondef('hr.actor_has_permission(uuid,uuid,text,uuid,uuid)'::regprocedure) into v_def;
- if v_def !~ 'and exists\\s*\\(select 1 from role_grant\\);' then raise exception 'Expected hr.actor_has_permission return expression not found'; end if;
- execute regexp_replace(v_def,'and exists\\s*\\(select 1 from role_grant\\);',v_new);
+ if v_def !~ 'and exists[[:space:]]*[(]select 1 from role_grant[)];' then raise exception 'Expected hr.actor_has_permission return expression not found'; end if;
+ execute regexp_replace(v_def,'and exists[[:space:]]*[(]select 1 from role_grant[)];',v_new);
 end $migration$;
 
 comment on table core.user_permission_grants is 'Explicit additional permissions for a user in one company, separate from the single primary company role.';
