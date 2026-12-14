@@ -1,6 +1,6 @@
 # NEXUS ERP 2.0 — New-model staffing capacity enforcement
 
-Status: **database guard implemented; UI warning and concurrency stress test remain**  
+Status: **database guard implemented; core database tests passed; company isolation and browser warning display remain unverified**  
 Decision date: 2026-12-14
 
 ## 1. Approved business rule
@@ -40,7 +40,7 @@ Both employment changes and norm changes acquire transaction-scoped advisory loc
 
 ## 3. Important boundaries
 
-- Missing norms permit the operation at the database level. The HR employment-save flow now calls a service-role-only RPC after a successful save and returns a structured warning for each selected dimension without a company-scoped norm. The employee card displays that warning after refresh. The Org Structure page also labels rows with no norm as uncontrolled.
+- Missing norms permit the operation at the database level. The HR employment-save flow calls a service-role-only RPC after a successful save and returns a structured warning for each selected dimension without a company-scoped norm. The employee card displays that warning after refresh. Browser-level display of this warning has not yet been confirmed.
 - Future start dates do not reserve future capacity.
 - Scheduled future transfers and terminations are not implemented.
 - This protects the six current independent dimensions. It does not model a unique staffing-seat record assigned to one or more employees.
@@ -49,17 +49,20 @@ Both employment changes and norm changes acquire transaction-scoped advisory loc
 
 - Migration was saved in GitHub before it was applied to Supabase.
 - Database confirms all three new trigger paths are installed.
-- Transactional rollback test confirmed that a zero norm blocks assignment.
-- Transactional rollback test confirmed that a norm cannot be lowered below current occupancy.
-- After tests, live counts remained unchanged: 3 employees, 3 employments, 132 norms, 11 employment events.
-- No test data was retained.
+- A zero norm blocks a positive assignment.
+- A norm cannot be lowered below current occupied FTE.
+- All six dimensions were independently tested: assignment into a zero-norm bucket was rejected for each one.
+- Parallel transactions competing for a 1.00 FTE department norm were tested: the first assignment succeeded; the concurrent second assignment was rejected because projected occupancy would be 2.00 FTE.
+- Transfer from a source bucket into a destination bucket with zero norm was rejected; the same transfer was allowed after the destination norm was raised to 1.00 FTE.
+- Employee reactivation that would exceed the department norm was rejected.
+- The missing-norm warning RPC returned the expected warning in a rollback transaction.
+- Temporary test changes were restored. The final checks confirmed the tested employee's active status and original department, and restored target norm/occupancy. No test data was retained.
 
-## 5. Remaining acceptance tests
+## 5. Known unverified cases and limits
 
-- Missing norm: warning RPC was tested in a rollback transaction; it returned the expected department warning. The employee-card Edge Function is deployed with this RPC integration. Browser-level confirmation of the displayed warning is still pending.
-- All six dimensions were independently tested: assignment into a zero-norm bucket was rejected for each one. Test writes were rolled back.
-- Parallel transactions competing for a 1.00 FTE department norm were tested: the first assignment succeeded; the concurrent second assignment was rejected at 2.00 FTE. Temporary test records and employment values were restored; counts returned to baseline.
-- Reducing a norm below current occupancy was rejected in a rollback test.
-- Transfer between source and destination buckets, concurrent norm reduction versus employment creation, employee reactivation, and company isolation still need dedicated tests.
+- **Company isolation was not tested.** The current database contains only one company in this tenant (`nexus`). There is no second company against which to verify that identical dimension values and staffing norms remain isolated. No second company was created just for testing.
+- Concurrent norm reduction versus employment creation has not had a separate dedicated race test. The two paths use the same advisory-lock key, but this specific race remains unverified.
+- Browser-level confirmation of the missing-norm warning and browser-level display of a capacity rejection remain pending.
+- Future start dates do not reserve capacity; future-dated transfers/terminations are not implemented.
 
-Do not declare the feature fully accepted until the remaining tests pass.
+Do not describe the unverified cases above as passed. The current evidence supports the implemented database guards and the specific tests listed in section 4, not complete acceptance of every multi-company or browser workflow.
