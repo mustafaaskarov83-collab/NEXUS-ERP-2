@@ -105,3 +105,36 @@
 .user-permission-row strong{font-size:11px;color:#e6edf7}
 .user-permission-row small{font-size:10px;color:var(--muted);margin-top:3px}
 .user-permission-row input{width:17px;height:17px;flex:0 0 auto;accent-color:#7188ed}
+
+
+/* DOCUMENTS registry */
+.docs-toolbar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,2fr);gap:10px;margin:16px 0}
+.docs-toolbar select,.docs-toolbar input,.docs-form input,.docs-form select,.docs-form textarea{
+  width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#0d1726;color:#edf2fa;outline:none
+}
+.docs-toolbar select:focus,.docs-toolbar input:focus,.docs-form input:focus,.docs-form select:focus,.docs-form textarea:focus{border-color:var(--accent)}
+.docs-notice{margin:12px 0 16px}
+.docs-message{margin:8px 0 12px;min-height:0}
+.docs-message-error{color:#ffb7b7}
+.docs-message-success{color:#79d8b7}
+.docs-editor,.docs-detail{margin:14px 0}
+.docs-form{margin-top:16px}
+.docs-form h3,.docs-version-block h3{font-size:13px;margin:0 0 12px;color:#dce5f2}
+.docs-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
+.docs-form .field{margin:8px 0}
+.docs-form textarea{resize:vertical;min-height:72px;font-family:ui-monospace,monospace;font-size:12px}
+.docs-form .org-actions{margin-top:10px}
+.docs-form .org-actions .primary{width:auto;min-width:180px}
+.docs-employee-field[hidden]{display:none}
+.docs-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.docs-detail-grid>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0d1726;min-width:0}
+.docs-detail-grid small{font-size:10px;color:var(--muted)}
+.docs-detail-grid strong{font-size:12px;color:#edf2fa;overflow-wrap:anywhere}
+.docs-version-block{padding:14px 0;border-top:1px solid var(--line)}
+.docs-version-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #223149;font-size:11px;color:#b9c6d8}
+.docs-version-row strong{color:#edf2fa}
+.docs-table td{white-space:normal}
+.docs-table td:first-child{min-width:180px}
+.docs-table td:last-child{white-space:nowrap}
+@media(max-width:760px){.docs-form-grid,.docs-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.docs-toolbar,.docs-form-grid,.docs-detail-grid{grid-template-columns:1fr}.docs-form .org-actions .primary{width:100%}.docs-version-row{align-items:flex-start;flex-direction:column}}
