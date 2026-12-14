@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
       registration_address: clean(submittedPersonal.registration_address, 1000) || null,
       actual_address: clean(submittedPersonal.actual_address, 1000) || null,
     };
-    const validDate = (value: string | null) => !value || /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0,10) === value;
+    const validDate = (value: string | null) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0,10) === value;
     if (!validDate(personalData.birth_date) || !validDate(personalData.id_document_issue_date) ||
         (personalData.birth_date && personalData.birth_date > new Date().toISOString().slice(0,10)) ||
         (personalData.id_document_issue_date && personalData.id_document_issue_date > new Date().toISOString().slice(0,10))) {
@@ -133,7 +133,15 @@ Deno.serve(async (req: Request) => {
       p_military_registration_status: clean(body.military_registration_status, 40) || "unknown",
       p_personal_data: personalData,
     });
-    if (createError || !created?.id) return json({ error: "Не удалось сохранить заявку. Попробуйте ещё раз." }, 500);
+    if (createError || !created?.id) {
+      console.error("[candidate-portal] candidate create failed", {
+        code: createError?.code || null,
+        message: createError?.message || "RPC returned no application id",
+        details: createError?.details || null,
+        hint: createError?.hint || null,
+      });
+      return json({ error: "Не удалось сохранить заявку. Проверьте введённые данные или попробуйте позже.", error_code: createError?.code || "CREATE_FAILED" }, 500);
+    }
 
     const uploaded: Array<{ file_name: string; mime_type: string; size_bytes: number }> = [];
     let uploadWarning = false;
