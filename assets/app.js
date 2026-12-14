@@ -1455,6 +1455,320 @@
     await load();
   }
 
+  async function renderDocumentsPage(user, context) {
+    const tenant = context.tenants[0];
+    const content = document.querySelector(".content");
+    if (!content) return;
+    const companies = tenant.companies || [];
+    const defaultCompany = companies[0]?.id || "";
+    content.innerHTML = `
+      <div class="eyebrow">${escapeHtml(tenant.name)}</div>
+      <div class="users-heading">
+        <div><h1 class="page-title">Документы</h1><p class="page-desc">Единый реестр корпоративных и кадровых документов.</p></div>
+        <div class="org-actions">
+          <button class="logout" id="docs-back">На главную</button>
+          <button class="logout" id="docs-refresh">Обновить</button>
+          <button class="primary" id="docs-new">Создать документ</button>
+        </div>
+      </div>
+      <div class="docs-toolbar">
+        <select id="docs-company" aria-label="Компания">
+          <option value="">Вся группа</option>
+          ${companies.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}
+        </select>
+        <input id="docs-search" type="search" placeholder="Поиск по названию или номеру">
+      </div>
+      <div class="notice docs-notice">Кадровые документы доступны только пользователям с кадровыми полномочиями в соответствующей компании. Сейчас доступен реестр и карточки документов; загрузка файлов и версии будут подключены отдельным этапом.</div>
+      <div class="message docs-message" id="docs-message" role="status"></div>
+      <section class="invite-panel docs-editor" id="docs-editor" hidden></section>
+      <section class="invite-panel docs-detail" id="docs-detail" hidden></section>
+      <section class="users-panel">
+        <div class="users-toolbar"><h2>Реестр документов</h2><span class="page-desc" id="docs-count"></span></div>
+        <div class="users-result" id="docs-list"><p class="page-desc">Загрузка…</p></div>
+      </section>`;
+
+    document.getElementById("docs-back").addEventListener("click", () => renderDashboard(user, context));
+    const companySelect = document.getElementById("docs-company");
+    const searchInput = document.getElementById("docs-search");
+    if (defaultCompany) companySelect.value = defaultCompany;
+    const editor = document.getElementById("docs-editor");
+    const detail = document.getElementById("docs-detail");
+    const message = document.getElementById("docs-message");
+    let types = [];
+    let documents = [];
+    let employees = [];
+    let employeeCompanyLoaded = "";
+    let searchTimer;
+
+    const selectedCompany = () => companySelect.value || null;
+    const callDocs = body => client.functions.invoke("documents-api", {
+      body: { tenant_id: tenant.id, ...body }
+    });
+    const showMessage = (text, isError = true) => {
+      message.textContent = text || "";
+      message.classList.toggle("docs-message-error", !!text && isError);
+      message.classList.toggle("docs-message-success", !!text && !isError);
+    };
+    const dateLabel = value => value ? new Date(value + "T00:00:00").toLocaleDateString("ru-RU") : "—";
+    const statusLabels = {
+      draft: "Черновик", in_review: "На согласовании", approved: "Утверждён",
+      signed: "Подписан", active: "Действует", rejected: "Отклонён",
+      expired: "Истёк", archived: "В архиве", void: "Аннулирован"
+    };
+    const categoryLabels = {
+      hr: "Кадровые", counterparty: "Контрагенты", internal: "Внутренние",
+      project: "Проекты", general: "Общие"
+    };
+
+    async function loadEmployees() {
+      const companyId = selectedCompany();
+      if (!companyId) {
+        employees = [];
+        employeeCompanyLoaded = "";
+        return;
+      }
+      if (employeeCompanyLoaded === companyId) return;
+      const { data, error } = await client.functions.invoke("hr-employees", {
+        body: { tenant_id: tenant.id, company_id: companyId }
+      });
+      if (error || !data?.success) {
+        employees = [];
+        employeeCompanyLoaded = "";
+        throw new Error(data?.error || "Не удалось загрузить список сотрудников. Проверьте кадровые права.");
+      }
+      employees = data.employees || [];
+      employeeCompanyLoaded = companyId;
+    }
+
+    function renderEmployeeOptions(employeeSelect, employmentSelect) {
+      const companyId = selectedCompany();
+      const eligible = employees.filter(e => (e.employments || []).some(em => em.company_id === companyId));
+      employeeSelect.innerHTML = '<option value="">Выберите сотрудника</option>' + eligible.map(e => {
+        const name = [e.family_name, e.given_name, e.middle_name].filter(Boolean).join(" ") || e.display_name || "Без имени";
+        const activeNumber = e.employee_number ? " · № " + e.employee_number : "";
+        return `<option value="${escapeHtml(e.id)}">${escapeHtml(name + activeNumber)}</option>`;
+      }).join("");
+      employeeSelect.disabled = !eligible.length;
+      employmentSelect.innerHTML = '<option value="">Сначала выберите сотрудника</option>';
+      employeeSelect.onchange = () => {
+        const employee = eligible.find(e => e.id === employeeSelect.value);
+        const employments = (employee?.employments || []).filter(em => em.company_id === companyId);
+        employmentSelect.innerHTML = '<option value="">Не привязывать к конкретному трудоустройству</option>' + employments.map(em => {
+          const label = [em.position_name, em.status, em.start_date].filter(Boolean).join(" · ");
+          return `<option value="${escapeHtml(em.id)}">${escapeHtml(label || em.id)}</option>`;
+        }).join("");
+      };
+    }
+
+    async function loadTypesAndDocuments() {
+      showMessage("");
+      const companyId = selectedCompany();
+      document.getElementById("docs-list").innerHTML = '<p class="page-desc">Загрузка реестра…</p>';
+      const [typeResult, listResult] = await Promise.all([
+        callDocs({ action: "list_types", company_id: companyId }),
+        callDocs({ action: "list", company_id: companyId, search: searchInput.value.trim(), limit: 100, offset: 0 })
+      ]);
+      if (typeResult.error || !typeResult.data?.success) {
+        types = [];
+        const text = typeResult.data?.error || typeResult.error?.message || "Нет доступа к каталогу типов документов.";
+        showMessage(text);
+      } else {
+        types = typeResult.data.types || [];
+      }
+      if (listResult.error || !listResult.data?.success) {
+        documents = [];
+        const text = listResult.data?.error || listResult.error?.message || "Нет доступа к реестру документов.";
+        document.getElementById("docs-list").innerHTML = '<p class="page-desc">' + escapeHtml(text) + '</p>';
+        document.getElementById("docs-count").textContent = "";
+        return;
+      }
+      documents = listResult.data.documents || [];
+      renderList();
+    }
+
+    function renderList() {
+      const target = document.getElementById("docs-list");
+      document.getElementById("docs-count").textContent = "Найдено: " + documents.length;
+      if (!documents.length) {
+        target.innerHTML = '<p class="page-desc">Документов пока нет. Создайте первую запись в реестре.</p>';
+        return;
+      }
+      target.innerHTML = `
+        <div class="table-wrap"><table class="users-table docs-table">
+          <thead><tr><th>Название</th><th>Тип</th><th>Компания</th><th>Номер</th><th>Статус</th><th>Дата</th><th></th></tr></thead>
+          <tbody>${documents.map(d => {
+            const company = companies.find(c => c.id === d.company_id)?.name || (d.company_id ? "Компания" : "Группа");
+            return `<tr>
+              <td><strong>${escapeHtml(d.title)}</strong><small>${escapeHtml(d.document_type_code || "")}</small></td>
+              <td>${escapeHtml(d.document_type_name || categoryLabels[d.category] || "—")}</td>
+              <td>${escapeHtml(company)}</td>
+              <td>${escapeHtml(d.document_number || "—")}</td>
+              <td><span class="state-pill ${d.status === "active" || d.status === "signed" ? "active" : d.status === "rejected" ? "pending" : ""}">${escapeHtml(statusLabels[d.status] || d.status)}</span></td>
+              <td>${dateLabel(d.issue_date)}</td>
+              <td><button class="logout" data-doc-open="${escapeHtml(d.id)}">Открыть</button></td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
+      target.querySelectorAll("[data-doc-open]").forEach(button => {
+        button.addEventListener("click", () => openDocument(button.dataset.docOpen));
+      });
+    }
+
+    async function openDocument(id) {
+      detail.hidden = false;
+      detail.innerHTML = '<p class="page-desc">Загрузка карточки документа…</p>';
+      detail.scrollIntoView({ behavior: "smooth", block: "start" });
+      const { data, error } = await callDocs({ action: "get", document_id: id });
+      if (error || !data?.success || !data.document) {
+        detail.innerHTML = '<p class="message">' + escapeHtml(data?.error || error?.message || "Не удалось открыть документ.") + '</p>';
+        return;
+      }
+      const d = data.document;
+      const canEditStatus = ["draft", "rejected"].includes(d.status);
+      detail.innerHTML = `
+        <div class="users-toolbar"><div><h2>${escapeHtml(d.title)}</h2><p class="page-desc">${escapeHtml(d.document_type_name)} · ${escapeHtml(statusLabels[d.status] || d.status)}</p></div><button class="logout" id="docs-detail-close">Закрыть</button></div>
+        <div class="docs-detail-grid">
+          <div><small>Номер документа</small><strong>${escapeHtml(d.document_number || "—")}</strong></div>
+          <div><small>Дата документа</small><strong>${dateLabel(d.issue_date)}</strong></div>
+          <div><small>Действует с</small><strong>${dateLabel(d.effective_date)}</strong></div>
+          <div><small>Действует до</small><strong>${dateLabel(d.expiry_date)}</strong></div>
+          <div><small>Сотрудник</small><strong>${d.employee_id ? "Привязан" : "Не привязан"}</strong></div>
+          <div><small>Трудоустройство</small><strong>${d.employment_id ? "Привязано" : "Не привязано"}</strong></div>
+        </div>
+        <div class="docs-version-block"><h3>Файлы и версии</h3>${(d.versions || []).length
+          ? (d.versions || []).map(v => `<div class="docs-version-row"><strong>Версия ${v.version_number}</strong><span>${escapeHtml(v.file_name)} · ${Math.ceil(v.size_bytes / 1024)} КБ</span></div>`).join("")
+          : '<p class="page-desc">Файлы пока не прикреплены.</p>'}</div>
+        <div class="docs-version-block"><h3>Связи документа</h3><p class="page-desc">${(d.links || []).length ? (d.links || []).map(l => escapeHtml(l.entity_type + " · " + l.link_role)).join(" / ") : "Дополнительных связей нет."}</p></div>
+        ${canEditStatus ? `
+          <form id="docs-edit-form" class="docs-form">
+            <h3>Изменить черновик</h3>
+            <div class="field"><label>Название</label><input name="title" maxlength="500" required value="${escapeHtml(d.title)}"></div>
+            <div class="field"><label>Номер</label><input name="document_number" maxlength="120" value="${escapeHtml(d.document_number || "")}"></div>
+            <div class="docs-form-grid">
+              <div class="field"><label>Дата документа</label><input type="date" name="issue_date" value="${escapeHtml(d.issue_date || "")}"></div>
+              <div class="field"><label>Действует с</label><input type="date" name="effective_date" value="${escapeHtml(d.effective_date || "")}"></div>
+              <div class="field"><label>Действует до</label><input type="date" name="expiry_date" value="${escapeHtml(d.expiry_date || "")}"></div>
+            </div>
+            <div class="field"><label>Дополнительные данные (JSON)</label><textarea name="metadata" rows="3">${escapeHtml(JSON.stringify(d.metadata || {}, null, 2))}</textarea></div>
+            <div class="org-actions"><button class="primary" type="submit">Сохранить изменения</button><span class="message" id="docs-edit-message"></span></div>
+          </form>` : ""}
+      `;
+      document.getElementById("docs-detail-close").addEventListener("click", () => { detail.hidden = true; });
+      const editForm = document.getElementById("docs-edit-form");
+      if (editForm) editForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = editForm.querySelector('button[type="submit"]');
+        const status = document.getElementById("docs-edit-message");
+        let metadata;
+        try { metadata = JSON.parse(editForm.elements.metadata.value || "{}"); }
+        catch { status.textContent = "Дополнительные данные содержат ошибку JSON."; return; }
+        button.disabled = true; button.textContent = "Сохраняем…"; status.textContent = "";
+        const form = editForm.elements;
+        const result = await callDocs({
+          action: "update", document_id: d.id, title: form.title.value,
+          document_number: form.document_number.value || null,
+          issue_date: form.issue_date.value || null,
+          effective_date: form.effective_date.value || null,
+          expiry_date: form.expiry_date.value || null, metadata
+        });
+        if (result.error || !result.data?.success) {
+          status.textContent = result.data?.error || result.error?.message || "Не удалось сохранить изменения.";
+          button.disabled = false; button.textContent = "Сохранить изменения"; return;
+        }
+        showMessage("Изменения сохранены.", false);
+        await loadTypesAndDocuments();
+        await openDocument(d.id);
+      });
+    }
+
+    async function showCreateForm() {
+      detail.hidden = true;
+      editor.hidden = false;
+      editor.innerHTML = `
+        <div class="users-toolbar"><div><h2>Новый документ</h2><p class="page-desc">Создание записи в едином реестре.</p></div><button class="logout" id="docs-create-close">Закрыть</button></div>
+        <form id="docs-create-form" class="docs-form">
+          <div class="docs-form-grid">
+            <div class="field"><label>Тип документа</label><select name="type_code" required><option value="">Выберите тип</option>${types.map(t => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)} · ${escapeHtml(categoryLabels[t.category] || t.category)}</option>`).join("")}</select></div>
+            <div class="field"><label>Номер документа</label><input name="document_number" maxlength="120"></div>
+          </div>
+          <div class="field"><label>Название документа</label><input name="title" maxlength="500" required placeholder="Например: Трудовой договор"></div>
+          <div class="docs-form-grid">
+            <div class="field"><label>Дата документа</label><input type="date" name="issue_date"></div>
+            <div class="field"><label>Действует с</label><input type="date" name="effective_date"></div>
+            <div class="field"><label>Действует до</label><input type="date" name="expiry_date"></div>
+          </div>
+          <div class="field docs-employee-field" id="docs-employee-wrap" hidden><label>Сотрудник</label><select name="employee_id"><option value="">Выберите сотрудника</option></select></div>
+          <div class="field docs-employee-field" id="docs-employment-wrap" hidden><label>Трудоустройство (если документ относится к конкретному договору)</label><select name="employment_id"><option value="">Не привязывать к конкретному трудоустройству</option></select></div>
+          <div class="field"><label>Дополнительные данные (JSON)</label><textarea name="metadata" rows="3">{}</textarea></div>
+          <div class="org-actions"><button class="primary" type="submit">Создать документ</button><span class="message" id="docs-create-message"></span></div>
+        </form>`;
+      document.getElementById("docs-create-close").addEventListener("click", () => { editor.hidden = true; });
+      const form = document.getElementById("docs-create-form");
+      const employeeSelect = form.elements.employee_id;
+      const employmentSelect = form.elements.employment_id;
+      const typeSelect = form.elements.type_code;
+      typeSelect.addEventListener("change", async () => {
+        const type = types.find(t => t.code === typeSelect.value);
+        const needsEmployee = !!type?.requires_employee;
+        document.getElementById("docs-employee-wrap").hidden = !needsEmployee;
+        document.getElementById("docs-employment-wrap").hidden = !needsEmployee;
+        if (needsEmployee) {
+          try { await loadEmployees(); renderEmployeeOptions(employeeSelect, employmentSelect); }
+          catch (error) { document.getElementById("docs-create-message").textContent = error.message; }
+        }
+      });
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = form.querySelector('button[type="submit"]');
+        const status = document.getElementById("docs-create-message");
+        let metadata;
+        try { metadata = JSON.parse(form.elements.metadata.value || "{}"); }
+        catch { status.textContent = "Дополнительные данные содержат ошибку JSON."; return; }
+        const type = types.find(t => t.code === typeSelect.value);
+        if (!type) { status.textContent = "Выберите тип документа."; return; }
+        if (type.requires_employee && !employeeSelect.value) { status.textContent = "Для этого типа необходимо выбрать сотрудника."; return; }
+        button.disabled = true; button.textContent = "Создаём…"; status.textContent = "";
+        const result = await callDocs({
+          action: "create", company_id: selectedCompany(), type_code: type.code,
+          title: form.elements.title.value, document_number: form.elements.document_number.value || null,
+          issue_date: form.elements.issue_date.value || null,
+          effective_date: form.elements.effective_date.value || null,
+          expiry_date: form.elements.expiry_date.value || null,
+          employee_id: type.requires_employee ? employeeSelect.value : null,
+          employment_id: type.requires_employee ? (employmentSelect.value || null) : null,
+          metadata
+        });
+        if (result.error || !result.data?.success) {
+          status.textContent = result.data?.error || result.error?.message || "Не удалось создать документ.";
+          button.disabled = false; button.textContent = "Создать документ"; return;
+        }
+        editor.hidden = true;
+        showMessage("Документ создан. Его можно открыть в реестре.", false);
+        await loadTypesAndDocuments();
+        if (result.data.document_id) await openDocument(result.data.document_id);
+      });
+    }
+
+    document.getElementById("docs-new").addEventListener("click", async () => {
+      if (!types.length) {
+        showMessage("Нет доступных типов документов или отсутствуют права на создание.");
+        return;
+      }
+      await showCreateForm();
+    });
+    document.getElementById("docs-refresh").addEventListener("click", loadTypesAndDocuments);
+    companySelect.addEventListener("change", async () => {
+      employeeCompanyLoaded = ""; employees = [];
+      editor.hidden = true; detail.hidden = true;
+      await loadTypesAndDocuments();
+    });
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadTypesAndDocuments, 250);
+    });
+    await loadTypesAndDocuments();
+  }
+
   function renderDashboard(user, context) {
     const email = escapeHtml(user?.user_metadata?.display_name || user?.email || "Пользователь");
     const initials = email.slice(0,1).toUpperCase();
@@ -1472,6 +1786,7 @@
           <div class="nav-item" id="users-nav" role="button" tabindex="0"><span class="nav-icon">♙</span>Пользователи</div>
           <div class="nav-item" id="org-nav" role="button" tabindex="0"><span class="nav-icon">♧</span>Оргструктура</div>
           <div class="nav-item" id="hr-nav" role="button" tabindex="0"><span class="nav-icon">▤</span>Кадры</div>
+          <div class="nav-item" id="documents-nav" role="button" tabindex="0"><span class="nav-icon">▧</span>Документы</div>
           <div class="nav-item"><span class="nav-icon">⚙</span>Роли и права</div>
           <div class="sidebar-bottom"><div class="nav-item"><span class="nav-icon">◷</span>Журнал действий</div></div>
         </aside>
@@ -1487,6 +1802,7 @@
               <article class="module"><div class="module-symbol">♧</div><h3>Оргструктура</h3><p>Один Excel-файл с шестью колонками для выпадающих списков в карточках сотрудников.</p></article>
               <article class="module"><div class="module-symbol">⚿</div><h3>Роли и права</h3><p>Назначение полномочий пользователям.</p></article>
               <article class="module" id="hr-module-card" role="button" tabindex="0"><div class="module-symbol">▤</div><h3>Кадры</h3><p>Сотрудники и трудовые отношения.</p></article>
+              <article class="module" id="documents-module-card" role="button" tabindex="0"><div class="module-symbol">▧</div><h3>Документы</h3><p>Единый реестр корпоративных и кадровых документов.</p></article>
               <article class="module"><div class="module-symbol">◷</div><h3>Аудит</h3><p>История важных действий в системе.</p></article>
             </div>
             <div class="notice">Данные группы и компаний загружены из CORE через защищённую Edge Function. Прямой доступ браузера к закрытым таблицам не используется.</div>
@@ -1507,6 +1823,13 @@
     const openHr = () => renderHrEmployeesPage(user, context);
     hrNav.addEventListener("click", openHr);
     hrNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHr(); } });
+    const documentsNav = document.getElementById("documents-nav");
+    const openDocuments = () => renderDocumentsPage(user, context);
+    documentsNav.addEventListener("click", openDocuments);
+    documentsNav.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openDocuments(); } });
+    const documentsCard = document.getElementById("documents-module-card");
+    documentsCard.addEventListener("click", openDocuments);
+    documentsCard.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openDocuments(); } });
     const hrCard = document.getElementById("hr-module-card");
     hrCard.addEventListener("click", openHr);
     hrCard.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHr(); } });
