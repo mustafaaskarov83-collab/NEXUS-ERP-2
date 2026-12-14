@@ -266,21 +266,12 @@
       const roleCode = document.querySelector(`[data-role-for="${CSS.escape(userId)}"]`)?.value;
       if (!companyId || !roleCode) return;
       button.disabled = true; button.textContent = "Сохранение…";
-      const membership = await client.functions.invoke("add-company-member", {
-        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId }
-      });
-      if (membership.error || !membership.data?.success) {
-        button.disabled = false; button.textContent = "Назначить";
-        alert(membership.data?.error || "Не удалось назначить компанию.");
-        return;
-      }
-      const assignment = await client.functions.invoke("assign-company-role", {
+      const assignment = await client.functions.invoke("assign-company-access", {
         body: { tenant_id: tenant.id, company_id: companyId, user_id: userId, role_code: roleCode }
       });
       if (assignment.error || !assignment.data?.success) {
         button.disabled = false; button.textContent = "Назначить";
-        alert(assignment.data?.error || "Компания назначена, но роль сохранить не удалось.");
-        await loadUsers();
+        alert(assignment.data?.error || "Не удалось назначить компанию и роль. Изменения не сохранены.");
         return;
       }
       await loadUsers();
@@ -307,19 +298,13 @@
       const userId = button.dataset.userId;
       if (!companyId) return;
       button.disabled = true; button.textContent = "Добавление…";
-      const membership = await client.functions.invoke("add-company-member", {
-        body: { tenant_id: tenant.id, company_id: companyId, user_id: userId }
-      });
-      if (membership.error || !membership.data?.success) {
-        button.disabled = false; button.textContent = "Добавить в компанию";
-        alert(membership.data?.error || "Не удалось добавить пользователя в компанию.");
-        return;
-      }
-      const assignment = await client.functions.invoke("assign-company-role", {
+      const assignment = await client.functions.invoke("assign-company-access", {
         body: { tenant_id: tenant.id, company_id: companyId, user_id: userId, role_code: roleCode }
       });
       if (assignment.error || !assignment.data?.success) {
-        alert(assignment.data?.error || "Пользователь добавлен, но роль назначить не удалось.");
+        button.disabled = false; button.textContent = "Добавить в компанию";
+        alert(assignment.data?.error || "Не удалось назначить компанию и роль. Изменения не сохранены.");
+        return;
       }
       document.getElementById("existing-user-result").innerHTML = "";
       form.reset();
