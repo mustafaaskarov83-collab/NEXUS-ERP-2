@@ -1485,7 +1485,7 @@
           ${militaryData.files?.length?'<ul>'+militaryData.files.map(file=>'<li><strong>Военно-учётный документ</strong>: <a href="'+escapeHtml(file.url)+'" target="_blank" rel="noopener">'+escapeHtml(file.file_name)+'</a> · '+Math.ceil(file.size_bytes/1024)+' КБ</li>').join("")+'</ul>':'<p class="page-desc">Кандидат не приложил предварительный документ.</p>'}
           <p class="page-desc">Предварительная копия не подтверждает соответствие требованиям на дату трудоустройства. Перед оформлением требуется отдельная актуальная проверка документа.</p>
         `}
-        ${a.linked_employee_id ? '<div class="notice">Заявка уже связана с созданной карточкой сотрудника. Повторное оформление заблокировано.</div>' : a.status === "approved" ? '<div class="org-actions"><button class="primary" type="button" id="candidate-start-onboarding">Перейти к оформлению сотрудника</button></div><p class="page-desc">Данные анкеты будут перенесены в форму. Создание карточки потребует отдельного подтверждения.</p>' : ''}
+        ${a.linked_employee_id ? '<div class="notice">Заявка уже связана с созданной карточкой сотрудника. Повторное оформление заблокировано.</div><div class="org-actions"><button class="logout" type="button" id="candidate-retry-transfer">Проверить / повторить перенос документов</button></div><div class="message" id="candidate-transfer-message"></div>' : a.status === "approved" ? '<div class="org-actions"><button class="primary" type="button" id="candidate-start-onboarding">Перейти к оформлению сотрудника</button></div><p class="page-desc">Данные анкеты будут перенесены в форму. Создание карточки потребует отдельного подтверждения.</p>' : ''}
         <h3>Рассмотрение заявки</h3>
         <form id="candidate-review-form" class="org-form">
           <div class="field"><label for="candidate-review-status">Статус</label><select id="candidate-review-status" name="status">
@@ -1503,6 +1503,26 @@
         startOnboarding.textContent = "Подготовка формы…";
         const safeMilitary = militaryError ? null : militaryData;
         await renderHrEmployeesPage(user, context, { application: a, militaryData: safeMilitary });
+      });
+      const retryTransferButton=document.getElementById("candidate-retry-transfer");
+      if(retryTransferButton) retryTransferButton.addEventListener("click",async()=>{
+        retryTransferButton.disabled=true;
+        retryTransferButton.textContent="Проверяем документы…";
+        const msg=document.getElementById("candidate-transfer-message");
+        msg.textContent="";
+        const result=await client.functions.invoke("candidate-portal",{body:{
+          action:"hr_transfer_documents",tenant_id:tenant.id,application_id:id
+        }});
+        if(result.error||!result.data?.success){
+          const details=result.data;
+          msg.textContent=details?.transferred!=null
+            ? `Перенесено: ${details.transferred}; ошибок: ${details.errors||0}. `+(details.results||[]).filter(x=>x.status==="error").map(x=>x.file_name+": "+x.reason).join("; ")
+            : (details?.error||"Не удалось повторить перенос документов.");
+        }else{
+          msg.textContent=`Проверка завершена. Документы в личном деле: ${result.data.transferred} из ${result.data.total}. Повторно уже перенесённые файлы не создавались.`;
+        }
+        retryTransferButton.disabled=false;
+        retryTransferButton.textContent="Проверить / повторить перенос документов";
       });
       const reviewForm=document.getElementById("candidate-review-form");
       reviewForm.elements.status.value=a.status;
