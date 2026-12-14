@@ -1692,15 +1692,24 @@
         const file = uploadForm.elements.document_file.files?.[0];
         if (!file) { status.textContent = "Выберите файл."; return; }
         if (file.size < 1 || file.size > 20 * 1024 * 1024) { status.textContent = "Размер файла должен быть от 1 байта до 20 МБ."; return; }
+        const extension = file.name.split(".").pop().toLowerCase();
+        const mimeByExtension = {
+          pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",
+          doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        };
+        const mimeType = file.type || mimeByExtension[extension] || "";
+        if (!mimeType) { status.textContent = "Не удалось определить формат файла. Выберите PDF, изображение или документ Office."; return; }
         button.disabled = true; button.textContent = "Загружаем…"; status.textContent = "";
         try {
           const prepared = await callDocs({
             action: "prepare_upload", document_id: d.id,
-            file_name: file.name, mime_type: file.type, size_bytes: file.size
+            file_name: file.name, mime_type: mimeType, size_bytes: file.size
           });
           if (prepared.error || !prepared.data?.success) throw new Error(prepared.data?.error || prepared.error?.message || "Не удалось подготовить загрузку.");
           const { error: uploadError } = await client.storage.from(prepared.data.bucket)
-            .uploadToSignedUrl(prepared.data.path, prepared.data.token, file, { contentType: file.type, upsert: false });
+            .uploadToSignedUrl(prepared.data.path, prepared.data.token, file, { contentType: mimeType });
           if (uploadError) throw new Error(uploadError.message || "Ошибка передачи файла в хранилище.");
           const finalized = await callDocs({
             action: "finalize_upload", document_id: d.id,
