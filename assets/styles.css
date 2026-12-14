@@ -194,3 +194,14 @@
  .hr-personal-form>h3,.hr-personal-form>.org-actions,.hr-personal-form>.message{grid-column:1}
  .hr-card-tabs button{padding:9px 10px;font-size:10px}
 }
+
+/* Employee document register and compact file history */
+.docs-toolbar-expanded{display:grid;grid-template-columns:minmax(150px,1fr) minmax(140px,.8fr) minmax(140px,.8fr) minmax(220px,1.5fr);gap:9px;align-items:center}
+.hr-employee-documents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hr-employee-document{min-width:0;padding:13px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(23,37,57,.55)}
+.hr-employee-document-main{display:flex;flex-direction:column;gap:5px;min-width:0}
+.hr-employee-document-main strong{font-size:12px;line-height:1.4;color:#e4ebf7}
+.hr-employee-document-main small{font-size:10px;color:#95a5bd;overflow-wrap:anywhere}
+.hr-employee-document-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:10px;color:#aab8cc}
+@media(max-width:850px){.docs-toolbar-expanded{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.docs-toolbar-expanded,.hr-employee-documents{grid-template-columns:1fr}}
