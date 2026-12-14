@@ -54,7 +54,21 @@ Deno.serve(async (req: Request) => {
       const denied = error.code === "42501", missing = error.code === "P0002";
       return json({ error: denied ? "Нет прав на просмотр полной кадровой карточки." : missing ? "Сотрудник не найден." : "Не удалось загрузить карточку сотрудника." }, denied ? 403 : missing ? 404 : 400);
     }
-    return json(data ?? { success: false, error: "Empty response" });
+    if (!data?.success || !data.employee) return json(data ?? { success: false, error: "Empty response" });
+    const { data: documentsData, error: documentsError } = await admin.rpc("nexus_documents_list", {
+      p_tenant_id: tenantId, p_actor_user_id: authData.user.id,
+      p_company_id: null, p_employee_id: employeeId, p_search: null,
+      p_limit: 100, p_offset: 0
+    });
+    const documents = documentsError ? [] : (documentsData?.documents || []);
+    return json({
+      ...data,
+      employee: {
+        ...data.employee,
+        documents,
+        documents_unavailable: !!documentsError
+      }
+    });
   }
 
   if (action === "update") {
