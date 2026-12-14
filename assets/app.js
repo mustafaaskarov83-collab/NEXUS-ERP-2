@@ -102,9 +102,14 @@
       <div class="eyebrow">${escapeHtml(tenant.name)}</div>
       <div class="users-heading">
         <div><h1 class="page-title" id="users-page-title">Пользователи</h1><p class="page-desc" id="users-page-desc">Учётные записи и доступ к компаниям группы.</p></div>
-        <div class="org-actions">
-          <button class="primary invite-toggle" id="show-create-user" hidden>Создать по логину</button>
-          <button class="primary invite-toggle" id="show-invite" hidden>Пригласить пользователя</button>
+        <div class="org-actions user-add-actions">
+          <div class="user-add-menu-wrap">
+            <button class="primary invite-toggle" id="show-add-user" hidden>Добавить пользователя</button>
+            <div class="user-add-menu" id="user-add-menu" hidden>
+              <button class="logout" id="show-create-user">Создать по логину</button>
+              <button class="logout" id="show-invite">Пригласить пользователя</button>
+            </div>
+          </div>
           <button class="primary invite-toggle" id="show-add-existing" hidden>Добавить пользователя группы</button>
         </div>
       </div>
@@ -149,8 +154,20 @@
     const invitePanel = document.getElementById("invite-panel");
     const createUserPanel = document.getElementById("create-user-panel");
     const existingPanel = document.getElementById("existing-user-panel");
-    document.getElementById("show-create-user").addEventListener("click", () => { createUserPanel.hidden = !createUserPanel.hidden; });
-    document.getElementById("show-invite").addEventListener("click", () => { invitePanel.hidden = !invitePanel.hidden; });
+    document.getElementById("show-add-user").addEventListener("click", () => {
+      const menu = document.getElementById("user-add-menu");
+      menu.hidden = !menu.hidden;
+    });
+    document.getElementById("show-create-user").addEventListener("click", () => {
+      document.getElementById("user-add-menu").hidden = true;
+      invitePanel.hidden = true;
+      createUserPanel.hidden = !createUserPanel.hidden;
+    });
+    document.getElementById("show-invite").addEventListener("click", () => {
+      document.getElementById("user-add-menu").hidden = true;
+      createUserPanel.hidden = true;
+      invitePanel.hidden = !invitePanel.hidden;
+    });
     document.getElementById("show-add-existing").addEventListener("click", () => { existingPanel.hidden = !existingPanel.hidden; });
     let managementScope = "group";
     let managedCompanies = [];
@@ -199,8 +216,8 @@
       }
       managementScope = data.scope === "group" ? "group" : "company";
       managedCompanies = data.companies || [];
-      document.getElementById("show-invite").hidden = managementScope !== "group";
-      document.getElementById("show-create-user").hidden = managementScope !== "group";
+      document.getElementById("show-add-user").hidden = managementScope !== "group";
+      document.getElementById("user-add-menu").hidden = true;
       document.getElementById("show-add-existing").hidden = managementScope !== "company";
       createUserPanel.hidden = managementScope !== "group" || createUserPanel.hidden;
       invitePanel.hidden = managementScope !== "group" || invitePanel.hidden;
