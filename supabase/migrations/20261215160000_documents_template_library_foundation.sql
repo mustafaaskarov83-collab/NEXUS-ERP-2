@@ -464,7 +464,7 @@ begin
      or p_size_bytes is distinct from v_version.size_bytes
      or p_checksum_sha256 is null
      or length(p_checksum_sha256) <> 64
-     or p_checksum_sha256 !~ '^[a-f0-9]+' then
+     or p_checksum_sha256 ~ '[^a-f0-9]' then
   end if;
 
   update docs.document_template_versions
