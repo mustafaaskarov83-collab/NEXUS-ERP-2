@@ -742,14 +742,14 @@
           <div class="field"><label for="hr-employment-type">Тип занятости</label><select id="hr-employment-type" name="employment_type"><option value="primary">Основное место работы</option><option value="secondary">Совместительство</option><option value="temporary">Временная работа</option><option value="contract">Договор</option></select></div>
           <h3>Данные из справочников</h3><p class="page-desc">После создания карточки выберите отдел, должность, код отдела, проект, регион и город в разделе трудоустройства карточки сотрудника.</p>
           <h3>Приказ о приёме</h3>
-          <div class="field"><label for="hr-hiring-order-number">Номер приказа</label><input id="hr-hiring-order-number" name="hiring_order_number" maxlength="100" placeholder="Например: 15-к"></div>
+          <div class="field"><label for="hr-hiring-order-number">Номер приказа</label><input id="hr-hiring-order-number" value="" readonly placeholder="Присваивается автоматически после сохранения"></div>
           <div class="field"><label for="hr-hiring-order-date">Дата приказа</label><input id="hr-hiring-order-date" name="hiring_order_date" type="date"></div>
           <h3>Трудовой договор</h3>
-          <div class="field"><label for="hr-contract-number">Номер договора</label><input id="hr-contract-number" name="employment_contract_number" maxlength="100"></div>
+          <div class="field"><label for="hr-contract-number">Номер договора</label><input id="hr-contract-number" value="" readonly placeholder="Присваивается автоматически после сохранения"></div>
           <div class="field"><label for="hr-contract-date">Дата договора</label><input id="hr-contract-date" name="employment_contract_date" type="date"></div>
           <div class="field"><label for="hr-contract-end-date">Договор действует до</label><input id="hr-contract-end-date" name="employment_contract_end_date" type="date"></div>
           <div class="field"><label for="hr-work-schedule">График работы</label><input id="hr-work-schedule" name="work_schedule" maxlength="300" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
-          <p class="page-desc">Табельный номер будет сформирован автоматически в формате NEX-000001. Номер не вводится вручную и не переиспользуется.</p>
+          <p class="page-desc">Табельный номер, номер приказа (например, 1-к) и номер трудового договора (например, 1-ТД) система присваивает автоматически после сохранения. Номера не вводятся вручную и не переиспользуются.</p>
           <div class="org-actions"><button class="primary" type="submit" id="hr-save">Сохранить сотрудника</button><button class="logout" type="button" id="hr-cancel">Отмена</button></div>
           <div class="message" id="hr-form-message"></div>
         </form>
@@ -958,7 +958,7 @@
               <div class="field"><label>Дата начала работы</label><input name="start_date" type="date" value="${escapeHtml(e.start_date || "")}" required></div>
               <div class="field"><label>Дата окончания работы</label><input name="end_date" type="date" value="${escapeHtml(e.end_date || "")}"></div>
               <h4>Приказ о приёме</h4>
-              <div class="field"><label>Номер приказа</label><input name="hiring_order_number" maxlength="100" value="${escapeHtml(e.hiring_order_number || "")}"></div>
+              <div class="field"><label>Номер приказа</label><input value="${escapeHtml(e.hiring_order_number || "")}" readonly></div>
               <div class="field"><label>Дата приказа</label><input name="hiring_order_date" type="date" value="${escapeHtml(e.hiring_order_date || "")}"></div>
               <h4>Договоры и документы по этому трудоустройству</h4>
               ${contractDocumentsHtml}
