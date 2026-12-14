@@ -1654,7 +1654,7 @@
           <form id="docs-edit-form" class="docs-form">
             <h3>Изменить черновик</h3>
             <div class="field"><label>Название</label><input name="title" maxlength="500" required value="${escapeHtml(d.title)}"></div>
-            <div class="field"><label>Номер</label><input name="document_number" maxlength="120" value="${escapeHtml(d.document_number || "")}"></div>
+            <div class="field"><label>Номер документа (присвоен системой)</label><input name="document_number" value="${escapeHtml(d.document_number || "")}" readonly></div>
             <div class="docs-form-grid">
               <div class="field"><label>Дата документа</label><input type="date" name="issue_date" value="${escapeHtml(d.issue_date || "")}"></div>
               <div class="field"><label>Действует с</label><input type="date" name="effective_date" value="${escapeHtml(d.effective_date || "")}"></div>
@@ -1760,7 +1760,7 @@
         <form id="docs-create-form" class="docs-form">
           <div class="docs-form-grid">
             <div class="field"><label>Тип документа</label><select name="type_code" required><option value="">Выберите тип</option>${types.map(t => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)} · ${escapeHtml(categoryLabels[t.category] || t.category)}</option>`).join("")}</select></div>
-            <div class="field"><label>Номер документа</label><input name="document_number" maxlength="120"></div>
+            <div class="field"><label>Нумерация</label><input value="Номер присвоится автоматически" readonly></div>
           </div>
           <div class="field"><label>Название документа</label><input name="title" maxlength="500" required placeholder="Например: Трудовой договор"></div>
           <div class="docs-form-grid">
@@ -1801,7 +1801,7 @@
         button.disabled = true; button.textContent = "Создаём…"; status.textContent = "";
         const result = await callDocs({
           action: "create", company_id: selectedCompany(), type_code: type.code,
-          title: form.elements.title.value, document_number: form.elements.document_number.value || null,
+          title: form.elements.title.value, document_number: null,
           issue_date: form.elements.issue_date.value || null,
           effective_date: form.elements.effective_date.value || null,
           expiry_date: form.elements.expiry_date.value || null,
