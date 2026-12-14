@@ -1459,6 +1459,10 @@
     const tenant = context.tenants[0];
     const content = document.querySelector(".content");
     if (!content) return;
+    const crumb = document.querySelector(".crumb");
+    if (crumb) crumb.textContent = tenant.name + " / Документы";
+    document.querySelectorAll(".sidebar .nav-item").forEach(item => item.classList.remove("active"));
+    document.getElementById("documents-nav")?.classList.add("active");
     const companies = tenant.companies || [];
     const defaultCompany = companies[0]?.id || "";
     content.innerHTML = `
