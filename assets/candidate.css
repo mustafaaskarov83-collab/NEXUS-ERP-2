@@ -33,3 +33,6 @@
 .candidate-file-button input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .candidate-selected-file{display:block;max-width:100%;font-size:11px;color:#9fe0c7;overflow-wrap:anywhere}
 .candidate-docs-panel{margin-top:22px}
+
+.candidate-personal-panel .field{min-width:0}
+.candidate-personal-panel textarea{resize:vertical}
