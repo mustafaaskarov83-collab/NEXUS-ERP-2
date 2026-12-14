@@ -294,7 +294,7 @@
           ? `<div class="user-modal-actions"><button class="logout manage-user-access" data-action="${blocked ? "unblock_group" : "block_group"}" data-user-id="${escapeHtml(item.user_id)}">${blocked ? "Разблокировать учётную запись" : "Заблокировать учётную запись"}</button><button class="logout show-access-history" data-user-id="${escapeHtml(item.user_id)}">История доступа</button></div>`
           : "";
         document.getElementById("user-management-modal")?.remove();
-        document.body.insertAdjacentHTML("beforeend", `
+        document.getElementById("users-result").insertAdjacentHTML("beforeend", `
           <div class="user-modal-backdrop" id="user-management-modal">
             <section class="user-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
               <div class="user-modal-head"><div><h2 id="user-modal-title">Управление пользователем</h2><p>${escapeHtml(item.display_name || item.login_name || item.email || "Пользователь")}</p></div><button class="logout" data-close-user-modal>Закрыть</button></div>
