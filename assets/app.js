@@ -1475,6 +1475,9 @@
       const files=filesError?[]:(filesData?.files||[]);
       const militaryCategoryLabels={conscript:"Призовник",liable:"Военнообязанный",reservist:"Резервист",excluded:"Исключён с учёта",not_applicable:"Не применяется",needs_clarification:"Требует уточнения",unknown:"Не указано"};
       const militaryStatusLabels={registered:"Состоит на учёте",removed:"Снят с учёта",excluded:"Исключён с учёта",not_registered:"Не состоит на учёте",needs_clarification:"Требует уточнения",unknown:"Не указано"};
+      const personalValueLabels={gender:{female:"Женский",male:"Мужской",other:"Другое"},id_document_type:{id_card:"ID-картка",passport_booklet:"Паспорт-книжечка",international_passport:"Заграничный паспорт",other:"Другой документ"}};
+      const personalData=a.personal_data||{};
+      const personalValue=(key)=>{const value=personalData[key];if(value===null||value===undefined||value==="") return "—";return personalValueLabels[key]?.[value]||value;};
       detail.innerHTML=`
         <h2>Заявка ${escapeHtml(a.application_number)}</h2>
         <div class="candidate-admin-grid">
@@ -1487,7 +1490,7 @@
         </div>
         <h3>Личные данные из анкеты</h3>
         <div class="candidate-admin-grid">
-          ${Object.entries({birth_date:"Дата рождения",gender:"Пол",tax_id:"РНОКПП / ИНН",id_document_type:"Тип документа",id_document_series:"Серия документа",id_document_number:"Номер документа",id_document_issuer:"Кем выдан",id_document_issue_date:"Дата выдачи",phone_additional:"Дополнительный телефон",registration_address:"Адрес регистрации",actual_address:"Фактический адрес"}).map(([key,label])=>'<div><span class="page-desc">'+label+'</span><strong>'+escapeHtml((a.personal_data||{})[key]||"—")+'</strong></div>').join("")}
+          ${Object.entries({birth_date:"Дата рождения",gender:"Пол",tax_id:"РНОКПП / ИНН",id_document_type:"Тип документа",id_document_series:"Серия документа",id_document_number:"Номер документа",id_document_issuer:"Кем выдан",id_document_issue_date:"Дата выдачи",phone_additional:"Дополнительный телефон",registration_address:"Адрес регистрации",actual_address:"Фактический адрес"}).map(([key,label])=>'<div><span class="page-desc">'+label+'</span><strong>'+escapeHtml(personalValue(key))+'</strong></div>').join("")}
         </div>
         <h3>Информация о себе</h3><p>${escapeHtml(a.message||"Не указана")}</p>
         <h3>Вложения</h3>
