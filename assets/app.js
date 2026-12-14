@@ -1319,12 +1319,24 @@
     const hrForm = document.getElementById("hr-form");
     if (candidatePrefill?.application) {
       const applicant = candidatePrefill.application;
+      const applicantPersonalData = applicant.personal_data || {};
       for (const [field, value] of Object.entries({
         family_name: applicant.family_name,
         given_name: applicant.given_name,
         middle_name: applicant.middle_name,
-        email: applicant.contact_email,
-        phone_primary: applicant.contact_phone
+        email: applicantPersonalData.email || applicant.contact_email,
+        phone_primary: applicantPersonalData.phone_primary || applicant.contact_phone,
+        birth_date: applicantPersonalData.birth_date,
+        tax_id: applicantPersonalData.tax_id,
+        gender: applicantPersonalData.gender,
+        id_document_type: applicantPersonalData.id_document_type,
+        id_document_series: applicantPersonalData.id_document_series,
+        id_document_number: applicantPersonalData.id_document_number,
+        id_document_issuer: applicantPersonalData.id_document_issuer,
+        id_document_issue_date: applicantPersonalData.id_document_issue_date,
+        phone_additional: applicantPersonalData.phone_additional,
+        registration_address: applicantPersonalData.registration_address,
+        actual_address: applicantPersonalData.actual_address
       })) {
         if (hrForm.elements[field] && value != null) hrForm.elements[field].value = value;
       }
@@ -1472,6 +1484,10 @@
           <div><span class="page-desc">Электронная почта</span><strong>${escapeHtml(a.contact_email)}</strong></div>
           <div><span class="page-desc">Телефон</span><strong>${escapeHtml(a.contact_phone||"—")}</strong></div>
           <div><span class="page-desc">Желаемая должность</span><strong>${escapeHtml(a.desired_position||"—")}</strong></div>
+        </div>
+        <h3>Личные данные из анкеты</h3>
+        <div class="candidate-admin-grid">
+          ${Object.entries({birth_date:"Дата рождения",gender:"Пол",tax_id:"РНОКПП / ИНН",id_document_type:"Тип документа",id_document_series:"Серия документа",id_document_number:"Номер документа",id_document_issuer:"Кем выдан",id_document_issue_date:"Дата выдачи",phone_additional:"Дополнительный телефон",registration_address:"Адрес регистрации",actual_address:"Фактический адрес"}).map(([key,label])=>'<div><span class="page-desc">'+label+'</span><strong>'+escapeHtml((a.personal_data||{})[key]||"—")+'</strong></div>').join("")}
         </div>
         <h3>Информация о себе</h3><p>${escapeHtml(a.message||"Не указана")}</p>
         <h3>Вложения</h3>
