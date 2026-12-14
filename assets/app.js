@@ -227,7 +227,7 @@
       } else {
         target.innerHTML = `
           <div class="table-wrap"><table class="users-table">
-            <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Доступ</th></tr></thead>
+            <thead><tr><th>Пользователь</th><th>Компании</th><th>Роли</th><th>Статус</th><th>Действия</th></tr></thead>
             <tbody>${users.map(item => {
               const name = item.display_name || item.login_name || item.email || "Без имени";
               const subline = item.login_name ? `Логин: ${item.login_name}` : (item.email || "");
@@ -238,7 +238,6 @@
               const roles = (item.roles || []).map(r => r.role_name).join(", ") || "Не назначена";
               const accountBlocked = item.account_status === "blocked";
               const status = accountBlocked ? "Заблокирован" : item.membership_status === "active" ? "Активен" : "Ожидает приглашения";
-              const isSelf = item.user_id === user.id;
               const controls = `<button class="logout open-user-management" data-user-id="${escapeHtml(item.user_id)}">Управление</button>`;
               return `<tr><td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(subline)}</small></td><td>${companyRows || "Не назначены"}</td><td>${escapeHtml(roles)}</td><td><span class="state-pill ${accountBlocked ? "pending" : item.membership_status === "active" ? "active" : "pending"}">${status}</span></td><td>${controls}</td></tr>`;
             }).join("")}</tbody>
