@@ -65,6 +65,92 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = String(body.action ?? "");
+
+  if (["prepare_upload","finalize_upload","download"].includes(action)) {
+    const documentId = String(body.document_id ?? "");
+    if (!uuid.test(documentId)) return json({ error: "Не выбран документ." }, 400);
+
+    if (action === "prepare_upload") {
+      const fileName = String(body.file_name ?? "").trim();
+      const mimeType = String(body.mime_type ?? "").trim().toLowerCase();
+      const sizeBytes = Number(body.size_bytes);
+      const allowed = new Set([
+        "application/pdf","image/jpeg","image/png","application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      ]);
+      if (!fileName || fileName.length > 255 || /[\\/\\\\]/.test(fileName) ||
+          !allowed.has(mimeType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 20 * 1024 * 1024) {
+        return json({ error: "Файл должен быть PDF, изображением или документом Office размером до 20 МБ." }, 400);
+      }
+      const { data: access, error: accessError } = await admin.rpc("nexus_documents_file_access", {
+        p_tenant_id: tenantId, p_actor_user_id: authData.user.id,
+        p_document_id: documentId, p_action: "upload", p_version_id: null
+      });
+      if (accessError) return json({ error: accessError.message, error_code: accessError.code }, accessError.code === "42501" ? 403 : 400);
+      const safeName = fileName.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "").slice(-120) || "document";
+      const path = `${tenantId}/${documentId}/${crypto.randomUUID()}-${safeName}`;
+      const { data: signed, error: signedError } = await admin.storage.from("nexus-documents").createSignedUploadUrl(path, { upsert: false });
+      if (signedError || !signed?.token) return json({ error: signedError?.message || "Не удалось подготовить безопасную загрузку." }, 500);
+      return json({ success: true, bucket: "nexus-documents", path, token: signed.token });
+    }
+
+    if (action === "finalize_upload") {
+      const path = String(body.storage_path ?? "");
+      const expectedPrefix = `${tenantId}/${documentId}/`;
+      if (!path.startsWith(expectedPrefix) || path.length > 500) return json({ error: "Некорректный путь загруженного файла." }, 400);
+      const { data: access, error: accessError } = await admin.rpc("nexus_documents_file_access", {
+        p_tenant_id: tenantId, p_actor_user_id: authData.user.id,
+        p_document_id: documentId, p_action: "upload", p_version_id: null
+      });
+      if (accessError) return json({ error: accessError.message, error_code: accessError.code }, accessError.code === "42501" ? 403 : 400);
+      const { data: info, error: infoError } = await admin.storage.from("nexus-documents").info(path);
+      if (infoError || !info) return json({ error: "Файл не найден в защищённом хранилище." }, 400);
+      const metadata = info.metadata ?? {};
+      const actualSize = Number(metadata.size ?? info.size ?? 0);
+      const actualMime = String(metadata.mimetype ?? info.mimetype ?? body.mime_type ?? "").toLowerCase();
+      const allowed = new Set([
+        "application/pdf","image/jpeg","image/png","application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      ]);
+      if (!Number.isInteger(actualSize) || actualSize < 1 || actualSize > 20 * 1024 * 1024 || !allowed.has(actualMime)) {
+        await admin.storage.from("nexus-documents").remove([path]);
+        return json({ error: "Фактический размер или формат файла не разрешён. Файл удалён." }, 400);
+      }
+      const fileName = String(body.file_name ?? "").trim().slice(0,255);
+      const { data: registered, error: registerError } = await admin.rpc("nexus_documents_register_version", {
+        p_tenant_id: tenantId, p_actor_user_id: authData.user.id,
+        p_document_id: documentId, p_file_name: fileName,
+        p_mime_type: actualMime, p_size_bytes: actualSize,
+        p_storage_path: path,
+        p_change_note: body.change_note == null ? null : String(body.change_note).trim().slice(0,500)
+      });
+      if (registerError) {
+        await admin.storage.from("nexus-documents").remove([path]);
+        return json({ error: registerError.message, error_code: registerError.code }, registerError.code === "42501" ? 403 : 400);
+      }
+      return json(registered ?? { success: true });
+    }
+
+    const versionId = String(body.version_id ?? "");
+    if (!uuid.test(versionId)) return json({ error: "Не выбрана версия файла." }, 400);
+    const { data: fileAccess, error: fileAccessError } = await admin.rpc("nexus_documents_file_access", {
+      p_tenant_id: tenantId, p_actor_user_id: authData.user.id,
+      p_document_id: documentId, p_action: "download", p_version_id: versionId
+    });
+    if (fileAccessError) return json({ error: fileAccessError.message, error_code: fileAccessError.code }, fileAccessError.code === "42501" ? 403 : 404);
+    const { data: signedDownload, error: downloadError } = await admin.storage
+      .from(String(fileAccess.storage_bucket)).createSignedUrl(String(fileAccess.storage_path), 60, { download: String(fileAccess.file_name) });
+    if (downloadError || !signedDownload?.signedUrl) return json({ error: downloadError?.message || "Не удалось подготовить скачивание." }, 500);
+    return json({ success: true, signed_url: signedDownload.signedUrl, file_name: fileAccess.file_name });
+  }
   let rpcName: string;
   let rpcArgs: Record<string, unknown>;
 
