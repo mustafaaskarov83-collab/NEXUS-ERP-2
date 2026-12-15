@@ -17,37 +17,47 @@ const errorStatus = (code?: string) =>
   code === "42501" ? 403 : code === "P0002" ? 404 : code === "55000" ? 409 : 400;
 
 function inspectDocxZip(bytes: Uint8Array): { valid: boolean; reason?: string } {
-  if (bytes.length < 22) return { valid: false, reason: "Файл слишком мал для корректного ZIP-контейнера." };
+  if (bytes.length < 22) return { valid: false, reason: "Файл слишком мал для ZIP-контейнера." };
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const min = Math.max(0, bytes.length - 65557);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= min; i--) {
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) return { valid: false, reason: "Не найден завершающий каталог ZIP (EOCD)." };
+  if (eocd < 0) return { valid: false, reason: "Не найден завершающий каталог ZIP." };
+  const disk = view.getUint16(eocd + 4, true);
+  const centralDisk = view.getUint16(eocd + 6, true);
+  const diskEntries = view.getUint16(eocd + 8, true);
   const entries = view.getUint16(eocd + 10, true);
   const centralSize = view.getUint32(eocd + 12, true);
   const centralOffset = view.getUint32(eocd + 16, true);
+  if (disk !== 0 || centralDisk !== 0 || diskEntries !== entries) {
+    return { valid: false, reason: "Многотомные ZIP-архивы не поддерживаются." };
+  }
+  if (entries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
+    return { valid: false, reason: "ZIP64 DOCX пока не поддерживается; пересохраните документ в обычном формате DOCX." };
+  }
   if (!entries || centralOffset + centralSize > eocd || centralOffset >= bytes.length) {
-    return { valid: false, reason: "Каталог ZIP повреждён или пуст." };
+    return { valid: false, reason: "Центральный каталог ZIP повреждён или пуст." };
   }
   const names = new Set<string>();
   let offset = centralOffset;
   for (let n = 0; n < entries; n++) {
     if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) {
-      return { valid: false, reason: "Запись каталога ZIP повреждена." };
+      return { valid: false, reason: "Повреждена запись центрального каталога ZIP." };
     }
     const nameLength = view.getUint16(offset + 28, true);
     const extraLength = view.getUint16(offset + 30, true);
     const commentLength = view.getUint16(offset + 32, true);
     const end = offset + 46 + nameLength + extraLength + commentLength;
-    if (end > bytes.length) return { valid: false, reason: "Имя или метаданные ZIP-элемента обрезаны." };
+    if (end > bytes.length) return { valid: false, reason: "Обрезана запись ZIP." };
     const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength)).replace(/\\/g, "/");
     names.add(name);
     offset = end;
   }
-  if (!names.has("[Content_Types].xml")) return { valid: false, reason: "В архиве отсутствует [Content_Types].xml." };
-  if (!names.has("word/document.xml")) return { valid: false, reason: "В архиве отсутствует основной документ word/document.xml." };
+  if (!names.has("[Content_Types].xml")) return { valid: false, reason: "В DOCX отсутствует [Content_Types].xml." };
+  if (!names.has("word/document.xml")) return { valid: false, reason: "В DOCX отсутствует word/document.xml." };
+  if (offset !== centralOffset + centralSize) return { valid: false, reason: "Размер центрального каталога ZIP не совпадает с его записями." };
   return { valid: true };
 }
 
