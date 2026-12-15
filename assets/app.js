@@ -2023,8 +2023,8 @@
         if (finalized.error || !finalized.data?.success) {
           const failure = finalized.data || {};
           const reason = failure.error || finalized.error?.message || "Файл загружен, но не удалось зарегистрировать версию.";
-          const technical = failure.technical_reason ? "\\nТехническая причина: " + String(failure.technical_reason).slice(0, 700) : "";
-          const code = failure.error_code ? "\\nКод ошибки: " + String(failure.error_code).slice(0, 80) : "";
+          const technical = failure.technical_reason ? "\nТехническая причина: " + String(failure.technical_reason).slice(0, 700) : "";
+          const code = failure.error_code ? "\nКод ошибки: " + String(failure.error_code).slice(0, 80) : "";
           throw new Error(reason + technical + code);
         }
         return finalized.data;
