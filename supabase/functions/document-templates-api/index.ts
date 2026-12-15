@@ -16,6 +16,41 @@ const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml
 const errorStatus = (code?: string) =>
   code === "42501" ? 403 : code === "P0002" ? 404 : code === "55000" ? 409 : 400;
 
+function inspectDocxZip(bytes: Uint8Array): { valid: boolean; reason?: string } {
+  if (bytes.length < 22) return { valid: false, reason: "Файл слишком мал для корректного ZIP-контейнера." };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const min = Math.max(0, bytes.length - 65557);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= min; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return { valid: false, reason: "Не найден завершающий каталог ZIP (EOCD)." };
+  const entries = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  if (!entries || centralOffset + centralSize > eocd || centralOffset >= bytes.length) {
+    return { valid: false, reason: "Каталог ZIP повреждён или пуст." };
+  }
+  const names = new Set<string>();
+  let offset = centralOffset;
+  for (let n = 0; n < entries; n++) {
+    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) {
+      return { valid: false, reason: "Запись каталога ZIP повреждена." };
+    }
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const end = offset + 46 + nameLength + extraLength + commentLength;
+    if (end > bytes.length) return { valid: false, reason: "Имя или метаданные ZIP-элемента обрезаны." };
+    const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength)).replace(/\\/g, "/");
+    names.add(name);
+    offset = end;
+  }
+  if (!names.has("[Content_Types].xml")) return { valid: false, reason: "В архиве отсутствует [Content_Types].xml." };
+  if (!names.has("word/document.xml")) return { valid: false, reason: "В архиве отсутствует основной документ word/document.xml." };
+  return { valid: true };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -142,20 +177,25 @@ Deno.serve(async (req: Request) => {
     const { data: info, error: infoError } = await admin.storage.from("nexus-documents").info(path);
     if (infoError || !info) return json({ error: "Файл не найден в закрытом хранилище." }, 400);
     const metadata = info.metadata ?? {};
-    const actualSize = Number(metadata.size ?? info.size ?? 0);
-    const actualMime = String(info.contentType ?? info.mimetype ?? metadata.mimetype ?? "").toLowerCase();
-    if (!Number.isInteger(actualSize) || actualSize < 1 || actualSize > 20 * 1024 * 1024 || actualMime !== docxMime) {
-      await admin.storage.from("nexus-documents").remove([path]);
-      return json({ error: "Фактический размер или формат файла не разрешён. Файл удалён." }, 400);
-    }
+    const storedMime = String(info.contentType ?? info.mimetype ?? metadata.mimetype ?? "").toLowerCase();
     const { data: file, error: downloadError } = await admin.storage.from("nexus-documents").download(path);
-    if (downloadError || !file) return json({ error: "Не удалось проверить загруженный файл." }, 400);
+    if (downloadError || !file) return json({ error: "Не удалось прочитать загруженный файл из хранилища.", technical_reason: downloadError?.message ?? null }, 400);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.byteLength !== actualSize || bytes.length < 4 ||
-        bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
+    const actualSize = bytes.byteLength;
+    if (actualSize < 1 || actualSize > 20 * 1024 * 1024) {
       await admin.storage.from("nexus-documents").remove([path]);
-      return json({ error: "Файл не прошёл проверку структуры DOCX. Файл удалён." }, 400);
+      return json({ error: "Фактический размер файла вне допустимого диапазона 1 байт — 20 МБ. Файл удалён.", technical_reason: "actual_bytes=" + actualSize }, 400);
     }
+    if (storedMime && storedMime !== docxMime) {
+      await admin.storage.from("nexus-documents").remove([path]);
+      return json({ error: "Хранилище определило неподдерживаемый MIME-тип. Файл удалён.", technical_reason: "stored_mime=" + storedMime }, 400);
+    }
+    const docxCheck = inspectDocxZip(bytes);
+    if (!docxCheck.valid) {
+      await admin.storage.from("nexus-documents").remove([path]);
+      return json({ error: "Файл не является корректным DOCX. Файл удалён.", technical_reason: docxCheck.reason }, 400);
+    }
+    const actualMime = docxMime;
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const checksum = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     const { data, error } = await admin.rpc("nexus_document_templates_finalize_upload", {
