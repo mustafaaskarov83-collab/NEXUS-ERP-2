@@ -1083,17 +1083,18 @@
           );
           if (!templates.length) throw new Error("Нет утверждённого активного шаблона типа «Трудовой договор».");
           panel.innerHTML = '<h4>Выбор шаблона</h4><p class="page-desc">Будет использована только утверждённая активная версия.</p>' +
-            '<form class="docs-form" data-contract-picker><div class="field"><label>Шаблон</label><select name="template_id" required>' +
+            '<div class="docs-form" data-contract-picker><div class="field"><label>Шаблон</label><select data-contract-template required>' +
             templates.map(item => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + ' · версия ' + escapeHtml(item.active_version.version_number) + '</option>').join("") +
-            '</select></div><div class="org-actions"><button class="primary" type="submit">Продолжить</button><button class="logout" type="button" data-contract-cancel>Отмена</button></div><div class="message" data-contract-picker-message></div></form>';
+            '</select></div><div class="org-actions"><button class="primary" type="button" data-contract-continue>Продолжить</button><button class="logout" type="button" data-contract-cancel>Отмена</button></div><div class="message" data-contract-picker-message></div></div>';
           const pickerCancel=panel.querySelector("[data-contract-cancel]");
           const pickerForm=panel.querySelector("[data-contract-picker]");
-          if(!pickerCancel||!pickerForm) throw new Error("Не удалось создать форму выбора шаблона: отсутствует элемент интерфейса.");
+          const pickerContinue=panel.querySelector("[data-contract-continue]");
+          const pickerSelect=panel.querySelector("[data-contract-template]");
+          if(!pickerCancel||!pickerForm||!pickerContinue||!pickerSelect) throw new Error("Не удалось создать элементы выбора шаблона.");
           pickerCancel.addEventListener("click",()=>{panel.hidden=true;});
-          pickerForm.addEventListener("submit",async event=>{
-            event.preventDefault();
-            const picker=event.currentTarget, go=picker.querySelector('button[type="submit"]'), status=picker.querySelector("[data-contract-picker-message]");
-            const selected=templates.find(item=>item.id===picker.elements.template_id.value);
+          pickerContinue.addEventListener("click",async event=>{
+            const picker=pickerForm, go=pickerContinue, status=picker.querySelector("[data-contract-picker-message]");
+            const selected=templates.find(item=>item.id===pickerSelect.value);
             if(!selected)return;
             go.disabled=true;go.textContent="Открываем…";status.textContent="";
             try { await openContractTemplateEditor(employment,selected,panel,message); }
@@ -1128,18 +1129,19 @@
         }).join("");
         panel.innerHTML='<div class="users-toolbar"><div><h4>Предпросмотр трудового договора</h4><p class="page-desc">'+escapeHtml(template.name)+' · версия '+escapeHtml(version.version_number)+' · '+escapeHtml(employment.company_name||"Компания")+'</p></div><button type="button" class="logout" data-contract-cancel>Закрыть</button></div>'+
           '<p class="page-desc">Проверьте и заполните все значения. Данные берутся из сохранённой карточки трудоустройства; отсутствующие сведения нужно внести вручную.</p>'+
-          '<form class="docs-form" data-contract-form><div class="docs-form-grid">'+fieldsHtml+'</div>'+
+          '<div class="docs-form" data-contract-form><div class="docs-form-grid">'+fieldsHtml+'</div>'+
           '<div class="message" data-contract-missing></div><div class="field"><label>Текст документа (предпросмотр)</label><pre data-contract-preview style="white-space:pre-wrap;max-height:520px;overflow:auto;padding:14px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--surface,#fff);font:13px/1.5 inherit"></pre></div>'+
-          '<div class="org-actions"><button class="primary" type="submit" data-contract-submit>Сформировать Word и сохранить в карточке</button><span class="message" data-contract-status role="status"></span></div></form>';
+          '<div class="org-actions"><button class="primary" type="button" data-contract-submit>Сформировать Word и сохранить в карточке</button><span class="message" data-contract-status role="status"></span></div></div>';
         const editorCancel=panel.querySelector("[data-contract-cancel]");
         const form=panel.querySelector("[data-contract-form]");
         if(!editorCancel||!form) throw new Error("Не удалось создать редактор договора: отсутствует элемент интерфейса.");
         editorCancel.addEventListener("click",()=>{panel.hidden=true;});
         form.querySelectorAll("[data-contract-value]").forEach(input=>input.addEventListener("input",()=>renderContractPreview(panel,templateText,fields)));
         renderContractPreview(panel,templateText,fields);
-        form.addEventListener("submit",async event=>{
-          event.preventDefault();
-          const submit=form.querySelector("[data-contract-submit]"),status=form.querySelector("[data-contract-status]");
+        const contractSubmit=form.querySelector("[data-contract-submit]");
+        if(!contractSubmit) throw new Error("Не найдена кнопка формирования Word.");
+        contractSubmit.addEventListener("click",async event=>{
+          const submit=contractSubmit,status=form.querySelector("[data-contract-status]");
           const values={};form.querySelectorAll("[data-contract-value]").forEach(input=>values[input.dataset.contractValue]=input.value.trim());
           const missing=fields.map(field=>field.field_code).filter(key=>!values[key]);
           if(missing.length){status.textContent="Заполните все переменные перед созданием документа.";return;}
