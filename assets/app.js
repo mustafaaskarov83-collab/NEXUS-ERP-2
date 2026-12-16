@@ -1086,8 +1086,11 @@
             '<form class="docs-form" data-contract-picker><div class="field"><label>Шаблон</label><select name="template_id" required>' +
             templates.map(item => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + ' · версия ' + escapeHtml(item.active_version.version_number) + '</option>').join("") +
             '</select></div><div class="org-actions"><button class="primary" type="submit">Продолжить</button><button class="logout" type="button" data-contract-cancel>Отмена</button></div><div class="message" data-contract-picker-message></div></form>';
-          panel.querySelector("[data-contract-cancel]").addEventListener("click",()=>{panel.hidden=true;});
-          panel.querySelector("[data-contract-picker]").addEventListener("submit",async event=>{
+          const pickerCancel=panel.querySelector("[data-contract-cancel]");
+          const pickerForm=panel.querySelector("[data-contract-picker]");
+          if(!pickerCancel||!pickerForm) throw new Error("Не удалось создать форму выбора шаблона: отсутствует элемент интерфейса.");
+          pickerCancel.addEventListener("click",()=>{panel.hidden=true;});
+          pickerForm.addEventListener("submit",async event=>{
             event.preventDefault();
             const picker=event.currentTarget, go=picker.querySelector('button[type="submit"]'), status=picker.querySelector("[data-contract-picker-message]");
             const selected=templates.find(item=>item.id===picker.elements.template_id.value);
@@ -1128,8 +1131,10 @@
           '<form class="docs-form" data-contract-form><div class="docs-form-grid">'+fieldsHtml+'</div>'+
           '<div class="message" data-contract-missing></div><div class="field"><label>Текст документа (предпросмотр)</label><pre data-contract-preview style="white-space:pre-wrap;max-height:520px;overflow:auto;padding:14px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--surface,#fff);font:13px/1.5 inherit"></pre></div>'+
           '<div class="org-actions"><button class="primary" type="submit" data-contract-submit>Сформировать Word и сохранить в карточке</button><span class="message" data-contract-status role="status"></span></div></form>';
-        panel.querySelector("[data-contract-cancel]").addEventListener("click",()=>{panel.hidden=true;});
+        const editorCancel=panel.querySelector("[data-contract-cancel]");
         const form=panel.querySelector("[data-contract-form]");
+        if(!editorCancel||!form) throw new Error("Не удалось создать редактор договора: отсутствует элемент интерфейса.");
+        editorCancel.addEventListener("click",()=>{panel.hidden=true;});
         form.querySelectorAll("[data-contract-value]").forEach(input=>input.addEventListener("input",()=>renderContractPreview(panel,templateText,fields)));
         renderContractPreview(panel,templateText,fields);
         form.addEventListener("submit",async event=>{
@@ -1232,9 +1237,12 @@
           if(r.error||!r.data?.success){msg.textContent=r.data?.error||"Не удалось загрузить.";button.disabled=false;button.textContent="Загрузить документ";return;}await openEmployeeCard(employeeId,{silent:true});
         });
       }
-      document.getElementById("hr-card-close").addEventListener("click",()=>{cardPanel.hidden=true;});
-      document.getElementById("hr-export-card").addEventListener("click",()=>exportEmployeeWorkbook(employee));
-      document.getElementById("hr-card-form").addEventListener("submit",async event=>{
+      const closeCardButton=document.getElementById("hr-card-close");
+      const exportCardButton=document.getElementById("hr-export-card");
+      const personalCardForm=document.getElementById("hr-card-form");
+      if(closeCardButton) closeCardButton.addEventListener("click",()=>{cardPanel.hidden=true;});
+      if(exportCardButton) exportCardButton.addEventListener("click",()=>exportEmployeeWorkbook(employee));
+      if(personalCardForm) personalCardForm.addEventListener("submit",async event=>{
         event.preventDefault();
         const form=event.currentTarget,button=document.getElementById("hr-card-save"),message=document.getElementById("hr-card-message");
         const values=Object.fromEntries(new FormData(form).entries());
