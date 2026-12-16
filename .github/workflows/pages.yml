@@ -35,4 +35,4 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-# A fresh run avoids duplicate Pages artifacts from retried jobs.
+# Keep deployment on a fresh full workflow run so Pages receives the uploaded artifact.
