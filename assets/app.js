@@ -962,6 +962,8 @@
               <div class="field"><label>Дата приказа</label><input name="hiring_order_date" type="date" value="${escapeHtml(e.hiring_order_date || "")}"></div>
               <h4>Договоры и документы по этому трудоустройству</h4>
               ${contractDocumentsHtml}
+              <div class="org-actions" style="margin:10px 0"><button type="button" class="primary hr-generate-contract" data-employment-id="${escapeHtml(e.id)}">Сформировать трудовой договор</button><span class="message hr-contract-message" role="status"></span></div>
+              <div class="hr-contract-editor" data-contract-editor="${escapeHtml(e.id)}" hidden></div>
               <h4>Условия работы</h4>
               <div class="field"><label>График работы</label><input name="work_schedule" maxlength="300" value="${escapeHtml(e.work_schedule || "")}" placeholder="Например: Пн–Пт, 09:00–18:00"></div>
               ${compensationFields}
@@ -1024,6 +1026,175 @@
         </section>
         <section class="hr-card-tab-panel" data-hr-panel="military"><div class="hr-card-section-heading"><div><h3>Воинский учёт</h3><p class="page-desc">Доступен только при наличии отдельного разрешения.</p></div></div></section>`;
       cardPanel.querySelector('[data-hr-panel="military"]').insertAdjacentHTML("beforeend", militaryHtml);
+      const contractFieldLabels = {
+        "company.name":"Название компании","company.city":"Город компании",
+        "company.representative_name":"Представитель компании","company.authority_document":"Документ полномочий",
+        "employee.full_name":"ФИО сотрудника","employment.contract_date":"Дата договора",
+        "employment.position":"Должность","employment.department":"Подразделение",
+        "employment.workplace":"Место работы","employment.start_date":"Дата начала работы",
+        "employment.salary":"Оплата труда","employment.work_schedule":"График работы",
+        "employment.end_date":"Дата окончания договора"
+      };
+      const contractDate = value => value ? String(value).slice(0,10) : "";
+      const contractBaseValues = employment => ({
+        "company.name": employment.company_name || "",
+        "company.city": "",
+        "company.representative_name": "",
+        "company.authority_document": "",
+        "employee.full_name": [person.family_name,person.given_name,person.middle_name].filter(Boolean).join(" "),
+        "employment.contract_date": contractDate(employment.employment_contract_date) || new Date().toISOString().slice(0,10),
+        "employment.position": employment.position_name || "",
+        "employment.department": employment.department_name || "",
+        "employment.workplace": [employment.city_name,employment.region_name].filter(Boolean).join(", "),
+        "employment.start_date": contractDate(employment.start_date),
+        "employment.salary": employment.salary_amount == null ? "" : String(employment.salary_amount) + " " + (employment.salary_currency || "UAH"),
+        "employment.work_schedule": employment.work_schedule || "",
+        "employment.end_date": contractDate(employment.employment_contract_end_date || employment.end_date)
+      });
+      const renderContractPreview = (target, templateText, fields) => {
+        const values = {};
+        target.querySelectorAll("[data-contract-value]").forEach(input => values[input.dataset.contractValue] = input.value.trim());
+        const preview = templateText.replace(/{{\s*([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)\s*}}/g, (_,key) =>
+          values[key] ? values[key] : "[НЕ ЗАПОЛНЕНО: " + key + "]"
+        );
+        const previewNode = target.querySelector("[data-contract-preview]");
+        if (previewNode) previewNode.textContent = preview;
+        const missing = fields.map(field => field.field_code).filter(key => !values[key]);
+        const missingNode = target.querySelector("[data-contract-missing]");
+        if (missingNode) missingNode.textContent = missing.length
+          ? "Не заполнено: " + missing.map(key => contractFieldLabels[key] || key).join("; ")
+          : "Все переменные заполнены. Проверьте текст перед формированием Word.";
+        const submit = target.querySelector("[data-contract-submit]");
+        if (submit) submit.disabled = missing.length > 0;
+      };
+      async function openContractTemplatePicker(employmentId, button) {
+        const employment = (employee.employments || []).find(item => item.id === employmentId);
+        const panel = cardPanel.querySelector('[data-contract-editor="' + employmentId + '"]');
+        const message = button.closest(".invite-panel")?.querySelector(".hr-contract-message");
+        if (!employment || !panel) return;
+        button.disabled = true; button.textContent = "Загружаем шаблоны…";
+        if (message) message.textContent = "";
+        panel.hidden = false; panel.innerHTML = '<p class="page-desc">Поиск утверждённых шаблонов трудового договора…</p>';
+        try {
+          const listed = await client.functions.invoke("document-templates-api", { body:{tenant_id:tenant.id,action:"list"} });
+          if (listed.error || !listed.data?.success) throw new Error(listed.data?.error || listed.error?.message || "Не удалось загрузить библиотеку шаблонов.");
+          const templates = (listed.data.templates || []).filter(item =>
+            item.status === "active" && item.document_type_code === "employment_contract" && item.active_version?.id
+          );
+          if (!templates.length) throw new Error("Нет утверждённого активного шаблона типа «Трудовой договор».");
+          panel.innerHTML = '<h4>Выбор шаблона</h4><p class="page-desc">Будет использована только утверждённая активная версия.</p>' +
+            '<form class="docs-form" data-contract-picker><div class="field"><label>Шаблон</label><select name="template_id" required>' +
+            templates.map(item => '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + ' · версия ' + escapeHtml(item.active_version.version_number) + '</option>').join("") +
+            '</select></div><div class="org-actions"><button class="primary" type="submit">Продолжить</button><button class="logout" type="button" data-contract-cancel>Отмена</button></div><div class="message" data-contract-picker-message></div></form>';
+          panel.querySelector("[data-contract-cancel]").addEventListener("click",()=>{panel.hidden=true;});
+          panel.querySelector("[data-contract-picker]").addEventListener("submit",async event=>{
+            event.preventDefault();
+            const picker=event.currentTarget, go=picker.querySelector('button[type="submit"]'), status=picker.querySelector("[data-contract-picker-message]");
+            const selected=templates.find(item=>item.id===picker.elements.template_id.value);
+            if(!selected)return;
+            go.disabled=true;go.textContent="Открываем…";status.textContent="";
+            try { await openContractTemplateEditor(employment,selected,panel,message); }
+            catch(error){status.textContent=error.message||"Не удалось открыть шаблон.";go.disabled=false;go.textContent="Продолжить";}
+          });
+        } catch(error) {
+          panel.innerHTML='<p class="message">'+escapeHtml(error.message||"Не удалось загрузить шаблоны.")+'</p>';
+          if(message)message.textContent=error.message||"Не удалось загрузить шаблоны.";
+        } finally { button.disabled=false;button.textContent="Сформировать трудовой договор"; }
+      }
+      async function openContractTemplateEditor(employment, template, panel, message) {
+        const detail=await client.functions.invoke("document-templates-api",{body:{tenant_id:tenant.id,action:"get",template_id:template.id}});
+        if(detail.error||!detail.data?.success)throw new Error(detail.data?.error||detail.error?.message||"Не удалось прочитать версию шаблона.");
+        const versions=detail.data.versions||[];
+        const version=versions.find(item=>item.status==="active");
+        if(!version)throw new Error("У шаблона нет активной утверждённой версии.");
+        const fields=version.fields||[];
+        if(!fields.length)throw new Error("В активной версии шаблона не настроены переменные.");
+        const inspected=await client.functions.invoke("document-template-render",{body:{
+          action:"preview",tenant_id:tenant.id,template_id:template.id,version_id:version.id,values:{}
+        }});
+        if(inspected.error||!inspected.data?.success||typeof inspected.data.template_text!=="string")
+          throw new Error(inspected.data?.error||inspected.error?.message||"Не удалось прочитать текст шаблона.");
+        const templateText=inspected.data.template_text;
+        const base=contractBaseValues(employment);
+        const fieldsHtml=fields.map(field=>{
+          const key=field.field_code;
+          const value=base[key] ?? "";
+          const label=contractFieldLabels[key]||field.label||key;
+          const type=/date/i.test(key)?"date":"text";
+          return '<div class="field"><label>'+escapeHtml(label)+' <small>('+escapeHtml(key)+')</small></label><input data-contract-value="'+escapeHtml(key)+'" type="'+type+'" value="'+escapeHtml(value)+'" '+(field.is_required?'required':'')+'></div>';
+        }).join("");
+        panel.innerHTML='<div class="users-toolbar"><div><h4>Предпросмотр трудового договора</h4><p class="page-desc">'+escapeHtml(template.name)+' · версия '+escapeHtml(version.version_number)+' · '+escapeHtml(employment.company_name||"Компания")+'</p></div><button type="button" class="logout" data-contract-cancel>Закрыть</button></div>'+
+          '<p class="page-desc">Проверьте и заполните все значения. Данные берутся из сохранённой карточки трудоустройства; отсутствующие сведения нужно внести вручную.</p>'+
+          '<form class="docs-form" data-contract-form><div class="docs-form-grid">'+fieldsHtml+'</div>'+
+          '<div class="message" data-contract-missing></div><div class="field"><label>Текст документа (предпросмотр)</label><pre data-contract-preview style="white-space:pre-wrap;max-height:520px;overflow:auto;padding:14px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--surface,#fff);font:13px/1.5 inherit"></pre></div>'+
+          '<div class="org-actions"><button class="primary" type="submit" data-contract-submit>Сформировать Word и сохранить в карточке</button><span class="message" data-contract-status role="status"></span></div></form>';
+        panel.querySelector("[data-contract-cancel]").addEventListener("click",()=>{panel.hidden=true;});
+        const form=panel.querySelector("[data-contract-form]");
+        form.querySelectorAll("[data-contract-value]").forEach(input=>input.addEventListener("input",()=>renderContractPreview(panel,templateText,fields)));
+        renderContractPreview(panel,templateText,fields);
+        form.addEventListener("submit",async event=>{
+          event.preventDefault();
+          const submit=form.querySelector("[data-contract-submit]"),status=form.querySelector("[data-contract-status]");
+          const values={};form.querySelectorAll("[data-contract-value]").forEach(input=>values[input.dataset.contractValue]=input.value.trim());
+          const missing=fields.map(field=>field.field_code).filter(key=>!values[key]);
+          if(missing.length){status.textContent="Заполните все переменные перед созданием документа.";return;}
+          submit.disabled=true;submit.textContent="Формируем Word…";status.textContent="";
+          let createdDocumentId=null;
+          try{
+            const rendered=await client.functions.invoke("document-template-render",{body:{
+              action:"render",tenant_id:tenant.id,template_id:template.id,version_id:version.id,values
+            }});
+            if(rendered.error||!rendered.data?.success||!rendered.data?.file_base64)
+              throw new Error(rendered.data?.error||rendered.error?.message||"Не удалось сформировать Word-файл.");
+            const binary=atob(rendered.data.file_base64),bytes=new Uint8Array(binary.length);
+            for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+            const fileName=rendered.data.file_name||"employment_contract.docx";
+            const mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            const file=new File([new Blob([bytes],{type:mime})],fileName,{type:mime});
+            const contractDate=values["employment.contract_date"]||new Date().toISOString().slice(0,10);
+            const startDate=values["employment.start_date"]||null;
+            const endDate=values["employment.end_date"]||null;
+            const created=await client.functions.invoke("documents-api",{body:{
+              action:"create",tenant_id:tenant.id,company_id:employment.company_id,
+              employee_id:employeeId,employment_id:employment.id,type_code:"employment_contract",
+              title:"Трудовой договор — "+(values["employee.full_name"]||"сотрудник"),
+              issue_date:contractDate,effective_date:startDate,expiry_date:endDate,
+              metadata:{template_id:template.id,template_version_id:version.id,template_code:template.code,template_name:template.name,variables:values,generated_from_template:true}
+            }});
+            if(created.error||!created.data?.success||!created.data?.document_id)
+              throw new Error(created.data?.error||created.error?.message||"Не удалось создать запись документа.");
+            createdDocumentId=created.data.document_id;
+            const prepared=await client.functions.invoke("documents-api",{body:{
+              action:"prepare_upload",tenant_id:tenant.id,company_id:employment.company_id,
+              employee_id:employeeId,employment_id:employment.id,document_id:createdDocumentId,
+              file_name:file.name,mime_type:mime,size_bytes:file.size
+            }});
+            if(prepared.error||!prepared.data?.success)throw new Error(prepared.data?.error||prepared.error?.message||"Не удалось подготовить загрузку файла.");
+            const uploaded=await client.storage.from(prepared.data.bucket).uploadToSignedUrl(prepared.data.path,prepared.data.token,file,{contentType:mime});
+            if(uploaded.error)throw new Error(uploaded.error.message||"Не удалось загрузить Word-файл.");
+            const finalized=await client.functions.invoke("documents-api",{body:{
+              action:"finalize_upload",tenant_id:tenant.id,company_id:employment.company_id,
+              employee_id:employeeId,employment_id:employment.id,document_id:createdDocumentId,
+              storage_path:prepared.data.path,file_name:file.name,mime_type:mime,change_note:"Сформирован из утверждённого шаблона "+template.code
+            }});
+            if(finalized.error||!finalized.data?.success)throw new Error(finalized.data?.error||finalized.error?.message||"Файл загружен, но не зарегистрирован в реестре документов.");
+            status.textContent="Готово. Документ № "+(created.data.document_number||"присвоен")+
+              " сохранён в реестре и связан с выбранным сотрудником и трудоустройством. Откройте вкладку «Документы» карточки сотрудника.";
+            submit.textContent="Документ сохранён";
+            submit.disabled=true;
+            if(message)message.textContent="Трудовой договор № "+(created.data.document_number||"")+
+              " сформирован и сохранён. Обновите карточку, чтобы увидеть его в списке документов.";
+            const tabs=cardPanel.querySelectorAll("[data-hr-tab]");
+            tabs.forEach(tab=>tab.classList.toggle("active",tab.dataset.hrTab==="documents"));
+            cardPanel.querySelectorAll("[data-hr-panel]").forEach(item=>item.classList.toggle("active",item.dataset.hrPanel==="documents"));
+          }catch(error){
+            status.textContent=(error.message||"Не удалось сформировать договор.")+
+              (createdDocumentId?" Запись документа создана (ID: "+createdDocumentId+"), но файл мог не сохраниться; проверьте реестр документов.":"");
+            submit.disabled=false;submit.textContent="Повторить формирование";
+          }
+        });
+      }
+      cardPanel.querySelectorAll(".hr-generate-contract").forEach(button=>button.addEventListener("click",()=>openContractTemplatePicker(button.dataset.employmentId,button)));
       cardPanel.querySelectorAll("[data-hr-tab]").forEach(tab=>tab.addEventListener("click",()=>{
         const selected=tab.dataset.hrTab;
         cardPanel.querySelectorAll("[data-hr-tab]").forEach(item=>item.classList.toggle("active",item===tab));
