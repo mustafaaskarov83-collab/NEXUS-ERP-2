@@ -932,6 +932,7 @@
                 <div class="org-actions" style="margin-top:10px">
                   <button type="button" class="logout" data-hr-contract-preview="${escapeHtml(doc.id)}">Просмотреть для печати</button>
                   <button type="button" class="logout" data-hr-contract-download="${escapeHtml(doc.id)}">Скачать Word</button>
+                  <button type="button" class="logout" data-hr-contract-signed-download="${escapeHtml(doc.id)}">Скачать подписанный скан</button>
                   <label class="logout" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Прикрепить подписанный скан<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" data-hr-contract-signed="${escapeHtml(doc.id)}" style="max-width:210px"></label>
                 </div>
                 <div class="message" data-hr-contract-file-status="${escapeHtml(doc.id)}" role="status"></div>
@@ -1243,9 +1244,20 @@
         try{
           const d=await getContractDocument(button.dataset.hrContractDownload),versions=d.versions||[];
           if(!versions.length) throw new Error("В реестре нет загруженного файла договора.");
-          const latest=versions.reduce((a,b)=>Number(a.version_number)>Number(b.version_number)?a:b);
-          await downloadContractVersion(d.id,latest.id,latest.file_name);
+          const wordVersion=versions.filter(v=>/\\.docx?$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
+          if(!wordVersion) throw new Error("Исходный Word-файл не найден среди версий договора.");
+          await downloadContractVersion(d.id,wordVersion.id,wordVersion.file_name);
         }catch(error){alert(error.message||"Не удалось скачать Word-файл.");}
+        finally{button.disabled=false;}
+      }));
+      cardPanel.querySelectorAll("[data-hr-contract-signed-download]").forEach(button=>button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{
+          const d=await getContractDocument(button.dataset.hrContractSignedDownload),versions=d.versions||[];
+          const signed=versions.filter(v=>/\\.(pdf|jpe?g|png)$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
+          if(!signed) throw new Error("Подписанный скан ещё не прикреплён.");
+          await downloadContractVersion(d.id,signed.id,signed.file_name);
+        }catch(error){alert(error.message||"Не удалось скачать подписанный экземпляр.");}
         finally{button.disabled=false;}
       }));
       cardPanel.querySelectorAll("[data-hr-contract-signed]").forEach(input=>input.addEventListener("change",async()=>{
