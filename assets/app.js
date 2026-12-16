@@ -1244,7 +1244,7 @@
         try{
           const d=await getContractDocument(button.dataset.hrContractDownload),versions=d.versions||[];
           if(!versions.length) throw new Error("В реестре нет загруженного файла договора.");
-          const wordVersion=versions.filter(v=>/\\.docx?$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
+          const wordVersion=versions.filter(v=>/\.docx?$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
           if(!wordVersion) throw new Error("Исходный Word-файл не найден среди версий договора.");
           await downloadContractVersion(d.id,wordVersion.id,wordVersion.file_name);
         }catch(error){alert(error.message||"Не удалось скачать Word-файл.");}
@@ -1254,7 +1254,7 @@
         button.disabled=true;
         try{
           const d=await getContractDocument(button.dataset.hrContractSignedDownload),versions=d.versions||[];
-          const signed=versions.filter(v=>/\\.(pdf|jpe?g|png)$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
+          const signed=versions.filter(v=>/\.(pdf|jpe?g|png)$/i.test(v.file_name||"")).sort((a,b)=>Number(b.version_number)-Number(a.version_number))[0];
           if(!signed) throw new Error("Подписанный скан ещё не прикреплён.");
           await downloadContractVersion(d.id,signed.id,signed.file_name);
         }catch(error){alert(error.message||"Не удалось скачать подписанный экземпляр.");}
