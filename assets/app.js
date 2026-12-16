@@ -2083,15 +2083,25 @@
       }
 
       async function showTextToWordForm() {
+        if (!types.length) {
+          showTemplateMessage("Нет доступных типов документов. Проверьте права на просмотр типов документов.");
+          return;
+        }
         detailPanel.hidden = true;
         editorPanel.hidden = false;
         editorPanel.innerHTML =
-          '<div class="users-toolbar"><div><h2>Создать Word из текста</h2><p class="page-desc">Вставьте текст договора. Сохраните полученный DOCX и при необходимости отредактируйте его в Word.</p></div>' +
+          '<div class="users-toolbar"><div><h2>Сохранить текст как шаблон</h2><p class="page-desc">Создайте карточку шаблона. Переменные вида {{employee.full_name}} будут распознаны и сохранены вместе с черновой версией.</p></div>' +
           '<button class="logout" id="tpl-text-close" type="button">Закрыть</button></div>' +
           '<form id="tpl-text-form" class="docs-form">' +
-          '<div class="field"><label>Имя файла</label><input name="file_name" maxlength="100" value="Договор.docx" required></div>' +
-          '<div class="field"><label>Текст договора</label><textarea name="document_text" rows="22" maxlength="150000" style="min-height:420px;line-height:1.55;font-family:inherit;font-size:13px" placeholder="Вставьте сюда полный текст договора…" required></textarea></div>' +
-          '<div class="org-actions"><button class="primary" type="submit">Создать и скачать Word</button><span class="message" id="tpl-text-message" role="status"></span></div></form>';
+          '<div class="docs-form-grid"><div class="field"><label>Тип документа</label><select name="document_type_id" required>' +
+          '<option value="">Выберите тип</option>' + types.map(t =>
+            '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.name) + ' · ' + escapeHtml(categoryLabels[t.category] || t.category) + '</option>'
+          ).join("") + '</select></div><div class="field"><label>Код шаблона</label><input name="code" maxlength="80" pattern="[a-z][a-z0-9_]{1,79}" placeholder="employment_contract" required></div></div>' +
+          '<div class="field"><label>Название шаблона</label><input name="name" maxlength="200" value="Шаблон трудового договора" required></div>' +
+          '<div class="field"><label>Описание</label><textarea name="description" rows="2" maxlength="2000" placeholder="Универсальный шаблон трудового договора"></textarea></div>' +
+          '<div class="field"><label>Текст шаблона</label><textarea name="document_text" rows="22" maxlength="150000" style="min-height:420px;line-height:1.55;font-family:inherit;font-size:13px" placeholder="Вставьте полный текст договора с переменными вида {{employee.full_name}}…" required></textarea></div>' +
+          '<div class="field"><label>Комментарий к первой версии</label><input name="change_note" maxlength="500" value="Первоначальный текстовый шаблон"></div>' +
+          '<div class="org-actions"><button class="primary" type="submit">Сохранить как шаблон</button><span class="message" id="tpl-text-message" role="status"></span></div></form>';
         document.getElementById("tpl-text-close").addEventListener("click", () => { editorPanel.hidden = true; });
         document.getElementById("tpl-text-form").addEventListener("submit", async event => {
           event.preventDefault();
@@ -2099,30 +2109,80 @@
           const button = form.querySelector('button[type="submit"]');
           const status = document.getElementById("tpl-text-message");
           const text = form.elements.document_text.value;
-          const fileName = form.elements.file_name.value.trim();
-          if (!text.trim()) { status.textContent = "Вставьте текст договора."; return; }
-          button.disabled = true; button.textContent = "Формируем Word…"; status.textContent = "";
-          try {
-            const result = await client.functions.invoke("text-to-docx", {
-              body: { text, file_name: fileName }
-            });
-            if (result.error || !result.data?.success || !result.data?.file_base64) {
-              throw new Error(result.data?.error || result.error?.message || "Не удалось создать Word-документ.");
+          const code = form.elements.code.value.trim();
+          const name = form.elements.name.value.trim();
+          const documentTypeId = form.elements.document_type_id.value;
+          const changeNote = form.elements.change_note.value.trim();
+          if (!text.trim()) { status.textContent = "Вставьте текст шаблона."; return; }
+          const placeholderPattern = /{{\s*([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)\s*}}/g;
+          const fields = [];
+          const seen = new Set();
+          let match;
+          while ((match = placeholderPattern.exec(text)) !== null) {
+            const key = match[1];
+            if (!seen.has(key)) {
+              seen.add(key);
+              fields.push({
+                field_code: key, label: key, data_type: "text",
+                source_key: key, is_required: false, format_options: {},
+                sort_order: fields.length
+              });
             }
-            const binary = atob(result.data.file_base64);
+          }
+          if (fields.length > 100) {
+            status.textContent = "В тексте найдено " + fields.length + " разных переменных. Максимум для одного шаблона — 100.";
+            return;
+          }
+          if (/{{|}}/.test(text) && !fields.length) {
+            status.textContent = "Не удалось распознать переменные. Используйте формат {{employee.full_name}}: латинские буквы, цифры, подчёркивания и точки.";
+            return;
+          }
+          button.disabled = true; button.textContent = "Сохраняем шаблон…"; status.textContent = "";
+          let createdTemplateId = null;
+          try {
+            const created = await callTemplates({
+              action: "create", document_type_id: documentTypeId,
+              code, name, description: form.elements.description.value.trim() || null
+            });
+            if (created.error || !created.data?.success || !created.data?.template_id) {
+              throw new Error(created.data?.error || created.error?.message || "Не удалось создать карточку шаблона.");
+            }
+            createdTemplateId = created.data.template_id;
+            const generated = await client.functions.invoke("text-to-docx", {
+              body: { text, file_name: code + ".docx" }
+            });
+            if (generated.error || !generated.data?.success || !generated.data?.file_base64) {
+              throw new Error(generated.data?.error || generated.error?.message || "Не удалось сформировать файл шаблона DOCX.");
+            }
+            const binary = atob(generated.data.file_base64);
             const bytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            const blob = new Blob([bytes], { type: docxMime });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url; link.download = result.data.file_name || "Договор.docx";
-            document.body.appendChild(link); link.click(); link.remove();
-            URL.revokeObjectURL(url);
-            status.textContent = "Word-документ создан и скачан.";
+            const file = new File([new Blob([bytes], { type: docxMime })], generated.data.file_name || (code + ".docx"), { type: docxMime });
+            const uploaded = await uploadTemplateVersion(createdTemplateId, file, changeNote || "Первоначальная версия");
+            if (fields.length) {
+              const saved = await callTemplates({
+                action: "save_fields", template_id: createdTemplateId,
+                version_id: uploaded.version_id, fields
+              });
+              if (saved.error || !saved.data?.success) {
+                throw new Error("Файл шаблона сохранён, но список переменных не записан: " +
+                  (saved.data?.error || saved.error?.message || "неизвестная ошибка") +
+                  ". Откройте шаблон и сохраните переменные отдельно.");
+              }
+            }
+            showTemplateMessage(
+              "Шаблон сохранён как черновик. Версия " + uploaded.version_number +
+              "; распознано переменных: " + fields.length + ". Его можно открыть и проверить.",
+              false
+            );
+            editorPanel.hidden = true;
+            await loadTemplateList();
+            await openTemplate(createdTemplateId);
           } catch (error) {
-            status.textContent = error.message || "Не удалось создать Word-документ.";
-          } finally {
-            button.disabled = false; button.textContent = "Создать и скачать Word";
+            const suffix = createdTemplateId ? " Карточка шаблона уже создана; откройте её в библиотеке и завершите загрузку, если операция остановилась на этом этапе." : "";
+            status.textContent = (error.message || "Не удалось сохранить шаблон.") + suffix;
+            button.disabled = false; button.textContent = "Сохранить как шаблон";
+            if (createdTemplateId) await loadTemplateList();
           }
         });
       }
