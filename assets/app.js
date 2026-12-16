@@ -929,6 +929,12 @@
                   <div><span>Действует с</span><strong>${escapeHtml(doc.effective_date || "—")}</strong></div>
                   <div><span>Действует до</span><strong>${escapeHtml(doc.expiry_date || "—")}</strong></div>
                 </div>
+                <div class="org-actions" style="margin-top:10px">
+                  <button type="button" class="logout" data-hr-contract-preview="${escapeHtml(doc.id)}">Просмотреть для печати</button>
+                  <button type="button" class="logout" data-hr-contract-download="${escapeHtml(doc.id)}">Скачать Word</button>
+                  <label class="logout" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Прикрепить подписанный скан<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" data-hr-contract-signed="${escapeHtml(doc.id)}" style="max-width:210px"></label>
+                </div>
+                <div class="message" data-hr-contract-file-status="${escapeHtml(doc.id)}" role="status"></div>
               </article>`).join("")}</div>`
           : `<div class="hr-contract-empty"><p>${e.employment_contract_number || e.employment_contract_date || e.employment_contract_end_date ? "Сведения из прежней кадровой записи (документ ещё не связан с реестром):" : "Договор пока не привязан к этому трудоустройству. Создайте его в разделе «Документы», выбрав сотрудника и это трудоустройство."}</p>
             <div class="hr-contract-legacy-grid">
@@ -1201,6 +1207,68 @@
           }
         });
       }
+
+      async function getContractDocument(documentId) {
+        const result=await client.functions.invoke("documents-api",{body:{action:"get",tenant_id:tenant.id,document_id:documentId}});
+        if(result.error||!result.data?.success||!result.data?.document) throw new Error(result.data?.error||result.error?.message||"Не удалось открыть запись договора.");
+        return result.data.document;
+      }
+      async function downloadContractVersion(documentId, versionId, fileName) {
+        const result=await client.functions.invoke("documents-api",{body:{action:"download",tenant_id:tenant.id,document_id:documentId,version_id:versionId}});
+        if(result.error||!result.data?.success||!result.data?.signed_url) throw new Error(result.data?.error||result.error?.message||"Не удалось подготовить файл для скачивания.");
+        const link=document.createElement("a");link.href=result.data.signed_url;link.target="_blank";link.rel="noopener";link.download=fileName||result.data.file_name||"";
+        document.body.appendChild(link);link.click();link.remove();
+      }
+      cardPanel.querySelectorAll("[data-hr-contract-preview]").forEach(button=>button.addEventListener("click",async()=>{
+        const popup=window.open("about:blank","_blank");
+        if(!popup){alert("Разрешите всплывающие окна для просмотра договора.");return;}
+        popup.document.write("<p style='font:16px Arial;padding:24px'>Подготавливаем предпросмотр договора…</p>");
+        button.disabled=true;
+        try{
+          const d=await getContractDocument(button.dataset.hrContractPreview);
+          const meta=d.metadata||{},templateId=meta.template_id,versionId=meta.template_version_id,values=meta.variables||{};
+          if(!templateId||!versionId||!Object.keys(values).length) throw new Error("У документа нет сохранённых данных шаблона для предпросмотра. Скачайте исходный Word-файл.");
+          const rendered=await client.functions.invoke("document-template-render",{body:{action:"preview",tenant_id:tenant.id,template_id:templateId,version_id:versionId,values}});
+          if(rendered.error||!rendered.data?.success||typeof rendered.data.template_text!=="string") throw new Error(rendered.data?.error||rendered.error?.message||"Не удалось подготовить предпросмотр.");
+          const text=rendered.data.template_text.replace(/{{\s*([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)\s*}}/g,(_,key)=>values[key]||"[НЕ ЗАПОЛНЕНО]");
+          const safeText=escapeHtml(text);
+          popup.document.open();
+          popup.document.write("<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeHtml(d.title||"Трудовой договор")+"</title><style>@page{size:A4;margin:22mm 20mm}body{font:12pt/1.55 'Times New Roman',serif;color:#111;background:#fff;margin:0}.toolbar{position:sticky;top:0;background:#f3f4f6;padding:12px 20px;text-align:right;font:14px Arial,sans-serif;border-bottom:1px solid #ddd}.toolbar button{padding:9px 16px;margin-left:8px;cursor:pointer}.paper{max-width:800px;margin:28px auto;padding:24px 36px;white-space:pre-wrap;overflow-wrap:anywhere}@media print{.toolbar{display:none}.paper{margin:0;padding:0;max-width:none}}</style></head><body><div class='toolbar'><strong>Предпросмотр для проверки · "+escapeHtml(d.document_number||"без номера")+"</strong><button onclick='window.print()'>Печать</button><button onclick='window.close()'>Закрыть</button></div><main class='paper'>"+safeText+"</main></body></html>");
+          popup.document.close();
+        }catch(error){popup.document.body.innerHTML="<p style='font:16px Arial;padding:24px;color:#a00'>"+escapeHtml(error.message||"Ошибка предпросмотра")+"</p>";}
+        finally{button.disabled=false;}
+      }));
+      cardPanel.querySelectorAll("[data-hr-contract-download]").forEach(button=>button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{
+          const d=await getContractDocument(button.dataset.hrContractDownload),versions=d.versions||[];
+          if(!versions.length) throw new Error("В реестре нет загруженного файла договора.");
+          const latest=versions.reduce((a,b)=>Number(a.version_number)>Number(b.version_number)?a:b);
+          await downloadContractVersion(d.id,latest.id,latest.file_name);
+        }catch(error){alert(error.message||"Не удалось скачать Word-файл.");}
+        finally{button.disabled=false;}
+      }));
+      cardPanel.querySelectorAll("[data-hr-contract-signed]").forEach(input=>input.addEventListener("change",async()=>{
+        const file=input.files?.[0];if(!file)return;
+        const docId=input.dataset.hrContractSigned,status=cardPanel.querySelector('[data-hr-contract-file-status="'+docId+'"]');
+        const employment=(employee.employments||[]).find(e=>(employeeDocuments||[]).some(d=>d.id===docId&&d.employment_id===e.id));
+        if(!employment){if(status)status.textContent="Не удалось определить трудоустройство договора.";input.value="";return;}
+        if(!["application/pdf","image/jpeg","image/png"].includes(file.type)){if(status)status.textContent="Поддерживаются только PDF, JPG и PNG.";input.value="";return;}
+        if(file.size<1||file.size>20*1024*1024){if(status)status.textContent="Размер файла должен быть от 1 байта до 20 МБ.";input.value="";return;}
+        input.disabled=true;if(status)status.textContent="Загружаем подписанный экземпляр…";
+        try{
+          const prepared=await client.functions.invoke("documents-api",{body:{action:"prepare_upload",tenant_id:tenant.id,company_id:employment.company_id,employee_id:employeeId,employment_id:employment.id,document_id:docId,file_name:file.name,mime_type:file.type,size_bytes:file.size}});
+          if(prepared.error||!prepared.data?.success)throw new Error(prepared.data?.error||prepared.error?.message||"Не удалось подготовить загрузку.");
+          const uploaded=await client.storage.from(prepared.data.bucket).uploadToSignedUrl(prepared.data.path,prepared.data.token,file,{contentType:file.type});
+          if(uploaded.error)throw new Error(uploaded.error.message||"Не удалось загрузить файл.");
+          const finalized=await client.functions.invoke("documents-api",{body:{action:"finalize_upload",tenant_id:tenant.id,company_id:employment.company_id,employee_id:employeeId,employment_id:employment.id,document_id:docId,storage_path:prepared.data.path,file_name:file.name,mime_type:file.type,change_note:"Подписанный экземпляр трудового договора"}});
+          if(finalized.error||!finalized.data?.success)throw new Error(finalized.data?.error||finalized.error?.message||"Файл загружен, но не зарегистрирован.");
+          if(status)status.textContent="Подписанный экземпляр сохранён отдельной версией договора. Обновите карточку, чтобы увидеть его в списке версий.";
+          input.value="";
+        }catch(error){if(status)status.textContent=error.message||"Не удалось прикрепить подписанный экземпляр.";}
+        finally{input.disabled=false;}
+      }));
+
       cardPanel.querySelectorAll(".hr-generate-contract").forEach(button=>button.addEventListener("click",()=>openContractTemplatePicker(button.dataset.employmentId,button)));
       cardPanel.querySelectorAll("[data-hr-tab]").forEach(tab=>tab.addEventListener("click",()=>{
         const selected=tab.dataset.hrTab;
