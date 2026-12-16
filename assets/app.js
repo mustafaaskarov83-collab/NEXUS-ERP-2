@@ -2027,7 +2027,7 @@
           const code = failure.error_code ? "\nКод ошибки: " + String(failure.error_code).slice(0, 80) : "";
           throw new Error(reason + technical + code);
         }
-        return finalized.data;
+        return { ...finalized.data, version_id: prepared.data.version_id, version_number: finalized.data.version_number || prepared.data.version_number };
       }
 
       async function showCreateTemplateForm() {
