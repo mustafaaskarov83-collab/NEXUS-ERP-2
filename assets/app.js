@@ -1946,7 +1946,7 @@
         '<div class="users-heading"><div><h1 class="page-title">Библиотека шаблонов</h1>' +
         '<p class="page-desc">Общие шаблоны группы предприятий. Каждая утверждённая версия сохраняется отдельно.</p></div>' +
         '<div class="org-actions"><button class="logout" id="tpl-back">К реестру документов</button>' +
-        '<button class="logout" id="tpl-refresh">Обновить</button><button class="primary" id="tpl-create">Добавить шаблон</button></div></div>' +
+        '<button class="logout" id="tpl-refresh">Обновить</button><button class="logout" id="tpl-text-word">Создать Word из текста</button><button class="primary" id="tpl-create">Добавить шаблон</button></div></div>' +
         '<div class="notice docs-notice">На первом этапе поддерживаются исходные шаблоны DOCX до 20 МБ. Утверждённые версии нельзя незаметно заменить.</div>' +
         '<div class="message docs-message" id="tpl-message" role="status"></div>' +
         '<section class="invite-panel docs-editor" id="tpl-editor" hidden></section>' +
@@ -2078,6 +2078,51 @@
           } catch (error) {
             status.textContent = error.message || "Не удалось создать шаблон.";
             button.disabled = false; button.textContent = "Создать и загрузить";
+          }
+        });
+      }
+
+      async function showTextToWordForm() {
+        detailPanel.hidden = true;
+        editorPanel.hidden = false;
+        editorPanel.innerHTML =
+          '<div class="users-toolbar"><div><h2>Создать Word из текста</h2><p class="page-desc">Вставьте текст договора. Сохраните полученный DOCX и при необходимости отредактируйте его в Word.</p></div>' +
+          '<button class="logout" id="tpl-text-close" type="button">Закрыть</button></div>' +
+          '<form id="tpl-text-form" class="docs-form">' +
+          '<div class="field"><label>Имя файла</label><input name="file_name" maxlength="100" value="Договор.docx" required></div>' +
+          '<div class="field"><label>Текст договора</label><textarea name="document_text" rows="22" maxlength="150000" style="min-height:420px;line-height:1.55;font-family:inherit;font-size:13px" placeholder="Вставьте сюда полный текст договора…" required></textarea></div>' +
+          '<div class="org-actions"><button class="primary" type="submit">Создать и скачать Word</button><span class="message" id="tpl-text-message" role="status"></span></div></form>';
+        document.getElementById("tpl-text-close").addEventListener("click", () => { editorPanel.hidden = true; });
+        document.getElementById("tpl-text-form").addEventListener("submit", async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector('button[type="submit"]');
+          const status = document.getElementById("tpl-text-message");
+          const text = form.elements.document_text.value;
+          const fileName = form.elements.file_name.value.trim();
+          if (!text.trim()) { status.textContent = "Вставьте текст договора."; return; }
+          button.disabled = true; button.textContent = "Формируем Word…"; status.textContent = "";
+          try {
+            const result = await client.functions.invoke("text-to-docx", {
+              body: { text, file_name: fileName }
+            });
+            if (result.error || !result.data?.success || !result.data?.file_base64) {
+              throw new Error(result.data?.error || result.error?.message || "Не удалось создать Word-документ.");
+            }
+            const binary = atob(result.data.file_base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], { type: docxMime });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url; link.download = result.data.file_name || "Договор.docx";
+            document.body.appendChild(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+            status.textContent = "Word-документ создан и скачан.";
+          } catch (error) {
+            status.textContent = error.message || "Не удалось создать Word-документ.";
+          } finally {
+            button.disabled = false; button.textContent = "Создать и скачать Word";
           }
         });
       }
@@ -2226,6 +2271,7 @@
         });
       }
 
+      document.getElementById("tpl-text-word").addEventListener("click", showTextToWordForm);
       document.getElementById("tpl-create").addEventListener("click", showCreateTemplateForm);
       document.getElementById("tpl-refresh").addEventListener("click", loadTemplateList);
       await loadTemplateList();
